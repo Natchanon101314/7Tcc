@@ -14,7 +14,7 @@
   - **Scheduled Jobs & Keep-Alive**: GitHub Actions Cron (weekly OneDrive export + 5-day keep-alive ping to prevent Supabase 7-day inactivity pause)
 
 ## 3. Authentication & Security (RBAC)
-- **Login Providers**: Google OAuth (`signInWithOAuth({ provider: 'google' })`) alongside Email/Password.
+- **Login Providers**: Google OAuth ONLY (`signInWithOAuth({ provider: 'google' })`). Email/Password login is disabled in the UI and Supabase Auth.
 - **Default-Deny RBAC**: Newly signed-in users have NO access to data until an Admin/Owner assigns their role and region(s) in `access_grants`.
 - **Postgres RLS**: Enforce all permissions at the database and storage layer (`001_initial_schema.sql`).
 - **Secrets Isolation**: The `integrations` table (storing encrypted OneDrive refresh tokens) MUST have RLS enabled with zero client policies (accessible only via `service_role` in Edge Functions).
