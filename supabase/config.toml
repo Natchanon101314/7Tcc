@@ -1,0 +1,14 @@
+[functions.lookup-user]
+verify_jwt = true
+
+[functions.onedrive-connect]
+verify_jwt = true
+
+[functions.onedrive-callback]
+verify_jwt = false
+
+[functions.weekly-export]
+verify_jwt = false
+
+[functions.weekly-status]
+verify_jwt = true

@@ -1,0 +1,46 @@
+name: Weekly OneDrive Export & Supabase Keep-Alive
+
+on:
+  schedule:
+    # Every Thursday 18:00 ICT (UTC+7) = 11:00 UTC
+    - cron: '0 11 * * 4'
+    # Keep-alive every 5 days at 09:00 ICT (02:00 UTC) to prevent Supabase Free Tier 7-day pause
+    - cron: '0 2 */5 * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Run mode (export or ping)'
+        required: true
+        default: 'export'
+        type: choice
+        options:
+          - export
+          - ping
+
+jobs:
+  run-supabase-cron:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Supabase Edge Function
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Missing SUPABASE_URL or CRON_SECRET repository secrets"
+            exit 1
+          fi
+
+          MODE="export"
+          if [ "${{ github.event.schedule }}" = "0 2 */5 * *" ] || [ "${{ github.event.inputs.mode }}" = "ping" ]; then
+            MODE="ping"
+          fi
+
+          BASE_URL="${SUPABASE_URL%/}/functions/v1/weekly-export"
+          if [ "$MODE" = "ping" ]; then
+            echo "Running Supabase keep-alive ping..."
+            curl -fsS -H "x-cron-secret: $CRON_SECRET" "${BASE_URL}?ping=1"
+          else
+            echo "Running Weekly OneDrive Excel export..."
+            curl -fsS -X POST -H "x-cron-secret: $CRON_SECRET" -H "Content-Type: application/json" "$BASE_URL"
+          fi
