@@ -1,0 +1,9 @@
+node_modules/
+functions/node_modules/
+functions/.env*
+service-account*.json
+*-firebase-adminsdk-*.json
+.DS_Store
+.trial-data/
+*-debug.log
+.firebase/
