@@ -177,6 +177,10 @@ function initialize(){
    var p=String(path).split('/');
    if(p.length!==2||!p[0]||!p[1])throw err('invalid-argument','ตำแหน่งข้อมูลไม่ถูกต้อง: '+path);
    return docRef(p[0],p[1]);
+  },
+  changeLocks:async function(changes){
+   var res=await sb.rpc('change_locks',{changes:Array.isArray(changes)?changes:[]});
+   if(res.error)throw err(res.error.code||'db-error',res.error.message);
   }
  };
 
