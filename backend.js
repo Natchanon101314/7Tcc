@@ -230,9 +230,11 @@ function initialize(){
    return res.data;
   },
   signInWithGoogle:async function(){
+   var loc=window.location;
+   var localHome=loc.hostname==='localhost'&&(loc.pathname==='/'||loc.pathname==='/index.html');
    var res=await sb.auth.signInWithOAuth({
     provider:'google',
-    options:{redirectTo:window.location.origin+window.location.pathname}
+    options:{redirectTo:loc.origin+(localHome?'':loc.pathname)}
    });
    if(res.error)throw res.error;
    return res.data;

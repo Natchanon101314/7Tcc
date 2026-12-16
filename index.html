@@ -392,7 +392,7 @@ tr:last-child td{border-bottom:0}
  .car.cr{animation:carR 26s linear infinite}.car.cl{animation:carL 30s linear infinite}
 }
 
-.hm-top{flex-wrap:nowrap;gap:8px}.hm-top .chip{max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-top{flex-wrap:nowrap;gap:8px}.hm-top .chip{max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hm-top .chip.acc{min-width:0}.hm-signout{flex:none;white-space:nowrap}
 @media (max-width:600px){.hm-top .btn .lb{display:none}.hm-top .btn{padding:8px 12px;display:inline-flex;align-items:center;gap:6px}.hm-scene{height:26vh}.hm-btn{padding:10px 8px}.hm-grid{gap:8px}.home h1{margin-top:8px}.hm-btn i{width:36px;height:36px}}
 
 .home{position:fixed;inset:0;z-index:5;min-height:0;height:auto;overflow-x:hidden;overflow-y:auto;overscroll-behavior:none}
@@ -459,12 +459,15 @@ function ic(n){return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+
 
 /* ---------- constants ---------- */
 var G1='ข้อมูลล็อค', G2='สัญญาเช่า', G3='เงินประกันและค่าสาธารณูปโภค';
+var RENT_DURATION_FIELD={key:'rentDuration',label:'ระยะเวลาการเช่า',type:'computed',group:G2};
+var UTILITY_FIELD_ORDER=['advanceRent','damageDeposit','utilDeposit','amp','waterFlat','waterRate','elecFlat','elecRate'];
+var FLAT_RATE_MODE={waterRate:'waterFlat',elecRate:'elecFlat'};
 var DEFAULT_FIELDS=[
  {key:'lockType',label:'ประเภทล็อค',type:'select',required:true,builtin:true,group:G1,options:['โครงสร้างของคู่ค้า','โครงสร้างของบริษัท','ตีเส้น/Kiosk','ที่ดินเปล่า/เช่าเหมาแปลง','นอกเหนือมาตรฐาน(นอกชายคา)','นอกเหนือมาตรฐาน(ใต้ชายคา)']},
  {key:'bizFormat',label:'รูปแบบธุรกิจ',type:'select',required:true,builtin:true,group:G1,options:['Food & Beverage','Non-food','Service']},
  {key:'area',label:'ขนาดพื้นที่ล็อค (ตร.ม.)',type:'number',required:true,builtin:true,group:G1},
  {key:'saleStart',label:'วันที่เริ่มขาย',type:'date',required:true,builtin:true,group:G1},
- {key:'rentMonths',label:'ระยะเวลาการเช่า (เดือน)',type:'number',required:true,builtin:true,group:G1},
+ {key:'rentMonths',label:'ระยะเวลาการเช่า (เดือน)',type:'number',required:false,builtin:true,group:G1},
  {key:'rentPerMonth',label:'อัตราค่าเช่าเดือนละ (บาท)',type:'money',required:true,builtin:true,group:G1},
  {key:'contractType',label:'รูปแบบสัญญา',type:'select',required:true,builtin:true,group:G2,options:['เช่าช่วง','เช่าบริการ','ระเบียบการเช่า','เช่าช่วงและบริการ']},
  {key:'contractStart',label:'วันที่เริ่มสัญญา',type:'date',required:false,builtin:true,group:G2},
@@ -472,11 +475,11 @@ var DEFAULT_FIELDS=[
  {key:'advanceRent',label:'อัตราค่าเช่าล่วงหน้า 1 เดือน (บาท)',type:'money',required:false,builtin:true,group:G3},
  {key:'damageDeposit',label:'เงินประกันความเสียหาย 2 เดือน (บาท)',type:'money',required:false,builtin:true,group:G3},
  {key:'utilDeposit',label:'เงินประกันน้ำไฟ (บาท)',type:'money',required:false,builtin:true,group:G3},
+ {key:'amp',label:'กำลังไฟเบรคเกอร์ (AMP)',type:'number',required:false,builtin:true,group:G3},
  {key:'waterFlat',label:'ค่าน้ำแบบเหมา',type:'select',required:false,builtin:true,group:G3,options:['เหมา','ไม่เหมา']},
  {key:'waterRate',label:'อัตราค่าน้ำ',type:'money',required:false,builtin:true,group:G3,hint:'เหมา = บาท/เดือน, ไม่เหมา = บาท/หน่วย'},
  {key:'elecFlat',label:'ค่าไฟแบบเหมา',type:'select',required:false,builtin:true,group:G3,options:['เหมา','ไม่เหมา']},
- {key:'elecRate',label:'อัตราค่าไฟ',type:'money',required:false,builtin:true,group:G3,hint:'เหมา = บาท/เดือน, ไม่เหมา = บาท/หน่วย'},
- {key:'amp',label:'กำลังไฟเบรคเกอร์ (AMP)',type:'number',required:false,builtin:true,group:G3}
+ {key:'elecRate',label:'อัตราค่าไฟ',type:'money',required:false,builtin:true,group:G3,hint:'เหมา = บาท/เดือน, ไม่เหมา = บาท/หน่วย'}
 ];
 var TYPE_LABEL={text:'ข้อความ',number:'ตัวเลข',money:'จำนวนเงิน',date:'วันที่',select:'ตัวเลือก (Dropdown)'};
 var PERMS=[
@@ -529,7 +532,7 @@ function maybeMigratePartnerRegistry(){
  S.partnerMigrationStarted=true;
  if(S.rawPartners.length)return;
  var seen={},jobs=[];
- S.rawUnits.forEach(function(u){if(!u.ptType||!u.ptInfo)return;var nm=masterPartnerName(u);if(!nm)return;var key=u.ptType+'|'+nm.toLowerCase();if(seen[key])return;seen[key]=1;var info={};ptFields(u.ptType).forEach(function(f){info[f[0]]=String((u.ptInfo||{})[f[0]]||'');});jobs.push(S.db.collection('partners').add({ptType:u.ptType,ptInfo:info,createdAt:'1900-01-01',updatedAt:today(),migrated:true}));});
+ S.rawUnits.forEach(function(u){if(!u.ptType||!u.ptInfo)return;var nm=masterPartnerName(u);if(!nm)return;var key=actorDept(u.createdActor)+'|'+u.ptType+'|'+nm.toLowerCase();if(seen[key])return;seen[key]=1;var info={};ptFields(u.ptType).forEach(function(f){info[f[0]]=String((u.ptInfo||{})[f[0]]||'');});jobs.push(S.db.collection('partners').add({ptType:u.ptType,ptInfo:info,createdActor:u.createdActor||null,createdAt:'1900-01-01',updatedAt:today(),migrated:true}));});
  if(jobs.length)Promise.all(jobs).then(function(){toast('นำเข้าทะเบียนคู่ค้าจากข้อมูลเดิม '+jobs.length+' รายการแล้ว');}).catch(function(){S.partnerMigrationStarted=false;});
 }
 function recompute(){
@@ -543,7 +546,9 @@ function recompute(){
  function okR(rg){return mr==null||mr.indexOf(rg)>=0;}
  S.branches=S.rawBranches.filter(function(x){return okR(x.region);});
  var okC={};S.branches.forEach(function(x){okC[x.code]=1;});
- S.units=S.rawUnits.filter(function(u){return okC[u.branchCode];});
+ var dept=actorDept(currentUnitActor());
+ S.units=S.rawUnits.filter(function(u){return okC[u.branchCode]&&inDepartment(u,dept);});
+ S.partners=S.rawPartners.filter(function(p){return inDepartment(p,dept);});
  var pb={};S.rawPlans.forEach(function(x){if(okC[x.branchCode])(pb[x.branchCode]=pb[x.branchCode]||[]).push(x);});Object.keys(pb).forEach(function(k){pb[k].sort(function(a,b){return String(a.uploadedAt||'').localeCompare(String(b.uploadedAt||''))||String(a.id).localeCompare(String(b.id));});});S.plansBy=pb;
  var lb={};S.rawLocks.forEach(function(x){if(okC[x.branchCode])(lb[x.branchCode]=lb[x.branchCode]||[]).push(x);});Object.keys(lb).forEach(function(k){lb[k].sort(function(a,b){return String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.id).localeCompare(String(b.id));});});S.locksBy=lb;
  var bm={},bb={},rg={};
@@ -593,9 +598,13 @@ async function boot(){
  db.collection('plans').onSnapshot(function(s){S.rawPlans=s.docs.map(function(d){var x=Object.assign({},d.data());x.id=d.id;return x;});scheduleRender();},function(){});
  db.collection('branches').onSnapshot(function(s){var mig=[];S.rawBranches=s.docs.map(function(d){var x=d.data();if(x&&x.code&&d.id!==bid(x.code))mig.push([d.id,x]);return x;});if(mig.length&&!S._mig&&S.adminLevel){S._mig=1;migrateBr(mig);}ready('b');},function(){ready('b');});
  db.collection('units').onSnapshot(function(s){S.rawUnits=s.docs.map(function(d){var x=Object.assign({},d.data());x.id=d.id;return x;});S.partnerUnitsLoaded=true;maybeMigratePartnerRegistry();ready('u');},function(){ready('u');});
- db.collection('partners').onSnapshot(function(s){S.rawPartners=s.docs.map(function(d){var x=Object.assign({},d.data());x.id=d.id;return x;});S.partners=S.rawPartners.slice();S.partnerMasterLoaded=true;maybeMigratePartnerRegistry();scheduleRender();},function(){});
+ db.collection('partners').onSnapshot(function(s){S.rawPartners=s.docs.map(function(d){var x=Object.assign({},d.data());x.id=d.id;return x;});S.partnerMasterLoaded=true;maybeMigratePartnerRegistry();scheduleRender();},function(){});
  db.doc('config/xfields').onSnapshot(function(s){var d=s.exists&&s.data();S.xf={branch:(d&&d.branch)||[],partner:(d&&d.partner)||[]};scheduleRender();},function(){});
- db.doc('config/fields').onSnapshot(function(s){var d=s.exists&&s.data();S.fields=(d&&d.list&&d.list.length)?d.list.map(function(f){return (f.key==='amp'&&f.builtin&&f.group===G1&&f.required)?Object.assign({},f,{required:false,group:G3}):f;}).sort(function(x,y){return (x.key==='amp'&&x.builtin?1:0)-(y.key==='amp'&&y.builtin?1:0);}):DEFAULT_FIELDS.slice();ready('f');},function(){S.fields=DEFAULT_FIELDS.slice();ready('f');});
+ db.doc('config/fields').onSnapshot(function(s){var d=s.exists&&s.data();S.fields=(d&&d.list&&d.list.length)?d.list.map(function(f){
+  if(f.key==='rentMonths'&&f.builtin)return Object.assign({},f,{required:false});
+  if(f.key==='amp'&&f.builtin&&f.group===G1&&f.required)return Object.assign({},f,{required:false,group:G3});
+  return f;
+ }):DEFAULT_FIELDS.slice();ready('f');},function(){S.fields=DEFAULT_FIELDS.slice();ready('f');});
  db.doc('config/kpis').onSnapshot(function(s){var d=s.exists&&s.data();S.kpiCfg=(d&&d.items)?d.items:null;scheduleRender();},function(){});
  db.collection('snapshots').onSnapshot(function(s){S.snaps=s.docs.map(function(d){var x=Object.assign({},d.data());x.id=d.id;return x;});if(!S._snapT){S._snapT=1;setTimeout(maybeAutoSnap,3000);}},function(){S.snaps=[];});
  db.doc('config/dashboard').onSnapshot(function(s){var d=s.exists&&s.data();S.dash=(d&&d.list)?d.list:null;scheduleRender();},function(){});
@@ -725,7 +734,7 @@ function homePop(names){
 }
 function homePage(tabs,names){
  var btns=tabs.map(function(t,i){return '<button class="hm-btn" data-act="tab" data-v="'+t+'" style="--i:'+i+'"><i>'+ic(names[t][0])+'</i><b>'+names[t][1]+'</b><small>'+(HOME_SUB[t]||'')+'</small></button>';}).join('');
- return '<div class="home"><div class="hm-top"><span style="margin-right:auto;display:flex;gap:8px"><button class="btn" data-act="gsOpen" aria-label="ค้นหา">'+ic('search')+'<span class="lb">ค้นหา</span></button><button class="btn" data-act="alOpen" aria-label="แจ้งเตือน">'+ic('bell')+'<span class="lb">แจ้งเตือน</span>'+(alertCount()?' <span class="chip warn" style="padding:0 7px">'+alertCount()+'</span>':'')+'</button></span><span class="chip acc">'+esc(S.me.name||'')+(S.role&&can('view')?' · '+esc(ROLE_NAME[S.role]||''):'')+'</span></div>'
+ return '<div class="home"><div class="hm-top"><span style="margin-right:auto;display:flex;gap:8px"><button class="btn" data-act="gsOpen" aria-label="ค้นหา">'+ic('search')+'<span class="lb">ค้นหา</span></button><button class="btn" data-act="alOpen" aria-label="แจ้งเตือน">'+ic('bell')+'<span class="lb">แจ้งเตือน</span>'+(alertCount()?' <span class="chip warn" style="padding:0 7px">'+alertCount()+'</span>':'')+'</button></span><span class="chip acc">'+esc(S.me.name||'')+(S.role&&can('view')?' · '+esc(ROLE_NAME[S.role]||''):'')+'</span><button type="button" class="btn hm-signout" data-act="signOut">ออกจากระบบ</button></div>'
  +'<div class="hm-hero"><div class="hm-logo"><i>'+ic('store')+'</i></div><h1>7 ChumChon</h1><p>ระบบจัดการข้อมูลร้านและคู่ค้า · 7ชุมชน</p>'
  +'<div class="hm-grid">'+btns+'</div></div>'+homeScene(tabs,names)+homePop(names)+'</div>';
 }
@@ -1119,30 +1128,31 @@ function ptValidate(d){
 function ptTypeName(t){return t==='company'?'นามบริษัท':(t==='person'?'บุคคล':'');}
 function partnerIdOf(p){var i=p.ptInfo||{};return String(p.ptType==='company'?i.taxId:i.idNo||'').replace(/\D/g,'');}
 function bizLabel(u){var b=String(u.business||'').trim(),p=u.partnerId&&S.partners.filter(function(x){return x.id===u.partnerId;})[0],o=p?masterPartnerName(p):(u.ptType&&u.ptInfo?masterPartnerName(u):'');return o&&o!==b?(b||'—')+' - '+o:b;}
-function partnerOwner(){var p=S.partners.filter(function(x){return x.id===S.draft.partnerId;})[0];return p?masterPartnerName(p):'';}
-function partnerShowText(){var b=String(S.draft.bizName||'').trim(),o=partnerOwner();return (b||'—')+' - '+(o||'—');}
-function partnerSync(msgText,cls){
-  var pk=document.getElementById('partnerPick');if(pk&&pk.value!==(S.draft.partnerId||''))pk.value=S.draft.partnerId||'';
- var msg=document.getElementById('partnerLookupMsg');if(msg&&msgText!==undefined){msg.textContent=msgText;msg.style.color=cls==='ok'?'var(--ok,#16a34a)':(cls==='bad'?'var(--bad)':'');}
- setTimeout(refreshErrs,0);
+function partnerByNumber(number){
+ return number.length===13?S.partners.find(function(p){return partnerIdOf(p)===number;}):undefined;
 }
-function partnerLookup(raw){
- var lookup=String(raw||'').replace(/\D/g,'').slice(0,13);S.draft.lookupId=lookup;
- if(lookup.length!==13){partnerSync(lookup.length?'กรอกแล้ว '+lookup.length+'/13 หลัก':'');return;}
- var found=S.partners.filter(function(p){return partnerIdOf(p)===lookup;})[0];
- if(!found){S.draft.partnerId='';partnerSync('ไม่พบเลขนี้ในทะเบียนคู่ค้า กรุณาเพิ่มคู่ค้าที่หน้า "ข้อมูลคู่ค้า" ก่อน','bad');return;}
- S.draft.partnerId=found.id;
- partnerSync('พบคู่ค้า: '+masterPartnerName(found)+' · '+ptTypeName(found.ptType),'ok');
+function partnerLookupStatus(d){
+ var p=S.partners.find(function(p){return p.id===d.partnerId;}),length=(d.lookupId||'').length;
+ if(p)return {text:'พบคู่ค้า '+masterPartnerName(p)+' · '+ptTypeName(p.ptType),color:'var(--ok)'};
+ if(d.partnerId)return {text:'ใช้คู่ค้าที่ผูกไว้กับธุรกิจนี้',color:'var(--muted)'};
+ if(length===13)return {text:'ไม่พบเลขนี้ในทะเบียนคู่ค้า กรุณาตรวจสอบเลขหรือเพิ่มคู่ค้าที่หน้า "ข้อมูลคู่ค้า"',color:'var(--bad)'};
+ return {text:length?'กรอกแล้ว '+length+'/13 หลัก':'',color:'var(--muted)'};
+}
+function partnerLookup(number){
+ var d=S.draft,found=partnerByNumber(number);
+ d.lookupId=number;
+ d.partnerId=found?found.id:'';
+ var msg=document.getElementById('partnerLookupMsg'),status=partnerLookupStatus(d);
+ if(msg){msg.textContent=status.text;msg.style.color=status.color;}
+ refreshErrs();
 }
 function partnerBlock(){
- var d=S.draft,lp=S.partners.filter(function(p){return p.id===d.partnerId;})[0];
- return '<div class="fl full"><label for="partnerIdLookup">ค้นหาคู่ค้าด้วยเลขบัตรประชาชน / เลขทะเบียนนิติบุคคล</label><input id="partnerIdLookup" class="inp mono" type="text" inputmode="numeric" autocomplete="off" data-partner-lookup value="'+esc(d.lookupId||'')+'" placeholder="กรอกเลข 13 หลัก"><span class="hint">ระบบจะค้นหาเฉพาะทะเบียนคู่ค้าที่บันทึกไว้แล้ว ไม่ได้เชื่อมต่อฐานข้อมูลภาครัฐ</span><span class="msg" id="partnerLookupMsg" style="color:var(--ok,#16a34a)">'+(lp?'พบคู่ค้า: '+esc(masterPartnerName(lp))+' · '+ptTypeName(lp.ptType):'')+'</span></div>'
- +'<div class="fl full'+(S.errs.business?' err':'')+'" data-wrap="business"><label for="partnerPick">เลือกคู่ค้า <span class="req" aria-hidden="true">*</span></label><select id="partnerPick" class="inp" data-partner-pick><option value="">— เลือกจากทะเบียนคู่ค้า —</option>'+S.partners.map(function(p){return '<option value="'+esc(p.id)+'"'+(d.partnerId===p.id?' selected':'')+'>'+esc(partnerLabel(p))+'</option>';}).join('')+'</select><span class="msg">'+esc(S.errs.business||'')+'</span></div>'
+ var d=S.draft,status=partnerLookupStatus(d);
+ return '<div class="fl full'+(S.errs.business?' err':'')+'" data-wrap="business"><label for="partnerIdLookup">ค้นหาคู่ค้าด้วยเลขบัตรประชาชน / เลขทะเบียนนิติบุคคล <span class="req" aria-hidden="true">*</span></label><input id="partnerIdLookup" class="inp mono" type="text" inputmode="numeric" autocomplete="off" aria-describedby="partnerLookupMsg partnerLookupError" data-partner-lookup value="'+esc(d.lookupId||'')+'" placeholder="กรอกเลข 13 หลัก"><span class="small" id="partnerLookupMsg" role="status" style="color:'+status.color+'">'+esc(status.text)+'</span><span class="msg" id="partnerLookupError">'+esc(S.errs.business||'')+'</span></div>'
  +'<div class="fl full'+(S.errs.bizName?' err':'')+'" data-wrap="bizName"><label for="bizName">ชื่อธุรกิจ <span class="req" aria-hidden="true">*</span></label><input id="bizName" class="inp" data-biz-name autocomplete="off" value="'+esc(d.bizName||'')+'"><span class="msg">'+esc(S.errs.bizName||'')+'</span></div>';
 }
 function masterPartnerName(p){var i=p.ptInfo||{};return p.ptType==='person'?[i.first,i.last].filter(Boolean).join(' '):(i.company||p.name||'');}
 function partnerIsNew(p){return Number(String(p.createdAt||'').slice(0,4))===new Date().getFullYear();}
-function partnerLabel(p){return masterPartnerName(p)+' · '+ptTypeName(p.ptType)+(partnerIsNew(p)?' · NEW':'');}
 function ptInfoLine(u){
  var i=u.ptInfo||{},t=u.ptType;if(!t)return '';
  if(t==='person')return 'บุคคล · '+[i.first,i.last].filter(Boolean).join(' ')+(i.phone?' · '+fmtPhone(i.phone):'');
@@ -1194,17 +1204,18 @@ function ptDetail(b){
 }
 function qualityAudit(){
  var branchSeen={},duplicateBranches=[],orphanUnits=[],duplicateLocks=[],quotaIssues=[];
+ var dept=actorDept(currentUnitActor()),units=S.rawUnits.filter(function(u){return inDepartment(u,dept);});
  S.rawBranches.forEach(function(b){var k=String(b.code||'').trim();if(!k)return;if(branchSeen[k])duplicateBranches.push(k);else branchSeen[k]=1;});
  var branchSet={};S.rawBranches.forEach(function(b){branchSet[String(b.code||'')]=1;});
- S.rawUnits.forEach(function(u){if(!branchSet[String(u.branchCode||'')])orphanUnits.push(u);});
+ units.forEach(function(u){if(!branchSet[String(u.branchCode||'')])orphanUnits.push(u);});
  var lockNosByBranch={};
- S.rawUnits.forEach(function(u){
+ units.forEach(function(u){
   var code=String(u.branchCode||''),nums=unitNos(u);
   lockNosByBranch[code]=lockNosByBranch[code]||{};
   nums.forEach(function(v){var n=String(v).trim();if(!n)return;var key=n.replace(/^0+(?=\d)/,'');if(lockNosByBranch[code][key])duplicateLocks.push({code:code,no:n});else lockNosByBranch[code][key]=1;});
  });
  var lockTotals={};S.rawLocks.forEach(function(l){var c=String(l.branchCode||'');lockTotals[c]=(lockTotals[c]||0)+Math.max(0,Number(l.count)||0);});
- var usedTotals={};S.rawUnits.forEach(function(u){var c=String(u.branchCode||'');usedTotals[c]=(usedTotals[c]||0)+Math.max(1,Number(u.lockUse)||1);});
+ var usedTotals={};units.forEach(function(u){var c=String(u.branchCode||'');usedTotals[c]=(usedTotals[c]||0)+Math.max(1,Number(u.lockUse)||1);});
  Object.keys(usedTotals).forEach(function(c){if(usedTotals[c]>(lockTotals[c]||0))quotaIssues.push({code:c,used:usedTotals[c],quota:lockTotals[c]||0});});
  return {duplicateBranches:duplicateBranches,orphanUnits:orphanUnits,duplicateLocks:duplicateLocks,quotaIssues:quotaIssues};
 }
@@ -1228,12 +1239,12 @@ function bdList(){
  }).sort(bdCodeSort);
 }
 function bdTypes(b){var t={};(S.locksBy[b.code]||[]).forEach(function(l){if(l.type)t[l.type]=1;});(S.byBranch[b.code]||[]).forEach(function(u){if(u.lockRef)t[u.lockRef]=1;});return Object.keys(t);}
-function bdUnitFields(){return S.fields.filter(function(f){return f.key!=='lockType'&&!isLockNoField(f);});}
+function bdUnitFields(){return unitDisplayFields().filter(function(f){return f.key!=='lockType'&&!isLockNoField(f);});}
 function bdDetail(b){
  var us=S.byBranch[b.code]||[],fs=bdUnitFields();
  function fv(f,v){return f.type==='date'?fmtDate(v):((f.type==='money'||f.type==='number')&&isFinite(Number(v))?fmtNum(v)+(f.type==='money'?' บาท':''):String(v));}
  var det=us.map(function(u){
-  var rows=fs.map(function(f){var v=(u.values||{})[f.key];return isEmpty(v)?'':'<div style="color:var(--muted,#8a9a92);font-size:13px">'+esc(f.label)+'</div><div style="font-size:14px;overflow-wrap:anywhere">'+esc(fv(f,v))+'</div>';}).join('');
+  var rows=fs.map(function(f){var v=unitDisplayValue(f,u.values||{});return isEmpty(v)?'':'<div style="color:var(--muted,#8a9a92);font-size:13px">'+esc(f.label)+'</div><div style="font-size:14px;overflow-wrap:anywhere">'+esc(fv(f,v))+'</div>';}).join('');
   return rows?'<div style="padding:14px 0;border-top:1px solid var(--line,rgba(128,128,128,.25))"><div style="font-weight:600;margin-bottom:8px">'+esc(bizLabel(u))+'</div><div style="display:grid;grid-template-columns:minmax(110px,40%) minmax(0,1fr);gap:6px 14px">'+rows+'</div></div>':'';
  }).join('');
  return '<div class="card detail"><div class="pad"><div class="row" style="margin-bottom:10px"><button class="btn sm back" data-act="bdBack">'+ic('back')+'กลับ</button><span class="chip">'+ic('lock')+'ดูอย่างเดียว แก้ไขไม่ได้</span></div>'+bviewBody(b)
@@ -1534,10 +1545,11 @@ function pageUser(){
   +'<div class="ugrid'+(S.selCode?' has-sel':'')+'">'+left+right+'</div>';
 }
 function lockQuota(code){return (S.locksBy[code]||[]).reduce(function(n,l){return n+Number(l.count||0);},0);}
-function lockUsed(code,selfId){return (S.byBranch[code]||[]).filter(function(u){return u.id!==selfId;}).reduce(function(n,u){return n+(u.lockRef?Math.max(1,Number(u.lockUse)||1):1);},0);}
+function occupiedUnits(code,selfId){return S.rawUnits.filter(function(u){return u.branchCode===code&&u.id!==selfId;});}
+function lockUsed(code,selfId){return occupiedUnits(code,selfId).reduce(function(n,u){return n+(u.lockRef?Math.max(1,Number(u.lockUse)||1):1);},0);}
 function quotaMsg(code){var q=lockQuota(code),u=lockUsed(code);if(!q)return 'ยังไม่ได้กรอกข้อมูล Lock ของสาขานี้ ไปกรอกที่หน้า "ข้อมูลร้าน" ก่อนจึงจะเพิ่มธุรกิจได้';if(u>=q)return 'เพิ่มธุรกิจไม่ได้ เพราะใช้ครบ '+q+' ล็อคตามข้อมูลร้านแล้ว';return '';}
 function lockTypes(code,selfId){
- var g=[],map={},us=(S.byBranch[code]||[]).filter(function(u){return u.id!==selfId&&u.lockRef;});
+ var g=[],map={},us=occupiedUnits(code,selfId).filter(function(u){return u.lockRef;});
  (S.locksBy[code]||[]).forEach(function(l){var ar=Number(l.area||0),k=l.type+'\u0001'+ar;if(!map[k]){map[k]={type:l.type,area:ar,key:k,count:0,used:0,areas:[ar]};g.push(map[k]);}map[k].count+=Number(l.count||0);});
  us.forEach(function(u){var use=Math.max(1,Number(u.lockUse)||1);if(u.lockArea!=null){var x=map[u.lockRef+'\u0001'+Number(u.lockArea)];if(x){x.used+=use;return;}}
   var gs=g.filter(function(x){return x.type===u.lockRef;}),left=use;gs.forEach(function(x){var take=Math.min(left,Math.max(0,x.count-x.used));x.used+=take;left-=take;});if(left>0&&gs.length)gs[gs.length-1].used+=left;});
@@ -1569,7 +1581,7 @@ function lockRefErrors(code,selfId,d){
  if(!d.lockUse){e.lockUse='กรุณาเลือกจำนวนล็อคที่ใช้';return e;}
  if(!(n>=1&&n<=x.left&&Number.isInteger(n))){e.lockUse='เกินจำนวนล็อคที่เหลือ';return e;}
  var nk=function(v){v=String(v).trim();return /^\d+$/.test(v)?String(Number(v)):v.toLowerCase();};
- var taken={};(S.byBranch[code]||[]).forEach(function(u){if(u.id!==selfId)unitNos(u).forEach(function(v){taken[nk(v)]=1;});});
+ var taken={};occupiedUnits(code,selfId).forEach(function(u){unitNos(u).forEach(function(v){taken[nk(v)]=1;});});
  var seen={};
  for(var i=0;i<n;i++){var v=String((d.lockNos||[])[i]||'').trim(),k=nk(v);
   if(!v)e['ln'+i]=LN_MISSING;else if(!/^[1-9]\d*$/.test(v))e['ln'+i]='กรอกเป็นตัวเลขตั้งแต่ 1 ขึ้นไป เช่น 1';else if(seen[k])e['ln'+i]='เลขล็อคซ้ำกับช่องอื่น';else if(taken[k])e['ln'+i]='มีเลขล็อคนี้ในสาขาแล้ว';
@@ -1607,12 +1619,13 @@ function nlLookup(k,raw){
  else{msg.style.color=(lk.length===13||(S.errs['p_'+k]&&S.tried))?'var(--bad)':'';msg.textContent=lk.length===13?'ไม่พบเลขนี้ในทะเบียนคู่ค้า กรุณาเพิ่มคู่ค้าที่หน้า "ข้อมูลคู่ค้า" ก่อน':(lk.length?'กรอกแล้ว '+lk.length+'/13 หลัก':(S.tried?NLP_MSG:''));}
 }
 function nlOwner(id){var p=id&&S.partners.filter(function(x){return x.id===id;})[0];return p?masterPartnerName(p):'';}
-function nlLines(b){
+function nlLines(b,hidePartnerNames){
  var out=[],ev=b.eaves||[],x=b.extra||{};
- if(ev.length)out.push(['ผู้เช่าใต้ชายคา ('+ev.length+')',ev.map(function(r,i){return (i+1)+'. '+r.business+(nlOwner(r.partnerId)?' - '+nlOwner(r.partnerId):'');}).join(' · ')]);
- if(x.ev)out.push(['EV',(x.ev.hub?'เป็น HUB':'ไม่เป็น HUB')+' · '+fmtNum(x.ev.slots)+' ที่จอด · '+(x.ev.company||'-')+(nlOwner(x.ev.partnerId)?' · คู่ค้า: '+nlOwner(x.ev.partnerId):'')]);
- if(x.ad)out.push(['ป้ายโฆษณา',(x.ad.name||'-')+(nlOwner(x.ad.partnerId)?' · คู่ค้า: '+nlOwner(x.ad.partnerId):'')]);
- if(x.ut)out.push(['ค่าน้ำ-ค่าไฟ','ค่าน้ำ '+fmtNum(x.ut.water)+' บาท · ค่าไฟ '+fmtNum(x.ut.power)+' บาท'+(nlOwner(x.ut.partnerId)?' · คู่ค้า: '+nlOwner(x.ut.partnerId):'')]);
+ function ownerSuffix(id,prefix){var name=hidePartnerNames?'':nlOwner(id);return name?prefix+name:'';}
+ if(ev.length)out.push(['ผู้เช่าใต้ชายคา ('+ev.length+')',ev.map(function(r,i){return (i+1)+'. '+r.business+ownerSuffix(r.partnerId,' - ');}).join(' · ')]);
+ if(x.ev)out.push(['EV',(x.ev.hub?'เป็น HUB':'ไม่เป็น HUB')+' · '+fmtNum(x.ev.slots)+' ที่จอด · '+(x.ev.company||'-')+ownerSuffix(x.ev.partnerId,' · คู่ค้า: ')]);
+ if(x.ad)out.push(['ป้ายโฆษณา',(x.ad.name||'-')+ownerSuffix(x.ad.partnerId,' · คู่ค้า: ')]);
+ if(x.ut)out.push(['ค่าน้ำ-ค่าไฟ','ค่าน้ำ '+fmtNum(x.ut.water)+' บาท · ค่าไฟ '+fmtNum(x.ut.power)+' บาท'+ownerSuffix(x.ut.partnerId,' · คู่ค้า: ')]);
  return out;
 }
 function nlSummaryHtml(b){
@@ -1703,6 +1716,8 @@ function currentUnitActor(){
  var me=S.me||{}, g=S.myGrant||S.access.find(function(a){return a.uid===me.id;})||{}, pr=S.profiles[me.id]||{};
  return {uid:me.id||'',email:me.email||g.email||'',name:me.name||pr.name||'',dept:g.dept||''};
 }
+function actorDept(actor){return String((actor&&actor.dept)||'').trim().toUpperCase();}
+function inDepartment(record,dept){return !dept||actorDept(record.createdActor)===dept;}
 function stampUnit(doc,isNew){var a=currentUnitActor();if(isNew)doc.createdActor=a;doc.updatedActor=a;doc.updatedAt=today();doc.updatedBy=a.uid||null;return doc;}
 function unitActorHtml(u){
  function legacy(id){if(!id)return {};var g=S.access.find(function(a){return a.uid===id;})||{},p=S.profiles[id]||{};return {name:p.name||'',email:g.email||'',dept:g.dept||''};}
@@ -2024,12 +2039,12 @@ function adminData(){
  var acts='<div class="row" style="margin-bottom:12px">'
   +(can('manage')?admMenu('นำเข้า','upload','<button class="btn" data-act="import">'+ic('upload')+'นำเข้ารายละเอียดล็อคจาก Excel</button><button class="btn" data-act="tpl">'+ic('download')+'ดาวน์โหลดแม่แบบ</button>',true):'')
   +(can('export')?admMenu('ส่งออก','download','<button class="btn" data-act="export">'+ic('download')+'ข้อมูลรายละเอียดล็อค Excel ('+rows.length+')</button><button class="btn" data-act="dlPlansAll">'+ic('image')+'รูปผังสาขา ('+pcount+')</button>',true):'')+'</div>';
- var cols=S.fields;
+ var cols=unitDisplayFields();
  var th='<tr><th>รหัสสาขา</th><th>ชื่อสาขา</th><th>ภาค</th><th>เปิดธุรกิจ</th><th>สถานะ</th>'+cols.map(function(f){return '<th>'+esc(f.label)+'</th>';}).join('')+'<th>จัดการ</th></tr>';
  var tb=pg.map(function(r){
   var v=r.u.values||{};
   return '<tr><td class="mono">'+esc(r.b.code)+'</td><td>'+esc(r.b.name)+'</td><td>'+esc(r.b.region||'')+'</td><td>'+esc(bizLabel(r.u))+'</td><td>'+pill(unitDone(r.u))+'</td>'
-   +cols.map(function(f){return '<td'+((f.type==='number'||f.type==='money')?' class="num"':'')+'>'+esc(fmtVal(f,v[f.key]))+'</td>';}).join('')
+   +cols.map(function(f){return '<td'+((f.type==='number'||f.type==='money')?' class="num"':'')+'>'+esc(fmtVal(f,unitDisplayValue(f,v)))+'</td>';}).join('')
    +'<td><div class="row" style="flex-wrap:nowrap;gap:4px">'+((S.plansBy[r.b.code]||[]).length?'<button class="btn icon" title="ดาวน์โหลดรูปผังสาขา" aria-label="ดาวน์โหลดรูปผังสาขา" data-act="dlPlansBranch" data-code="'+esc(r.b.code)+'">'+ic('image')+'</button>':'')+'<button class="btn icon" title="ดูรายละเอียด" aria-label="ดูรายละเอียด" data-act="detail" data-id="'+esc(r.u.id)+'">'+ic('eye')+'</button>'
    +(can('biz')?'<button class="btn icon" title="แก้ไขข้อมูล" aria-label="แก้ไขข้อมูล" data-act="edit" data-id="'+esc(r.u.id)+'">'+ic('edit')+'</button>':'')
    +(can('manage')?'<button class="btn icon danger" title="ลบรายการ" aria-label="ลบรายการ" data-act="delUnit" data-id="'+esc(r.u.id)+'">'+ic('trash')+'</button>':'')+'</div></td></tr>';
@@ -2126,15 +2141,15 @@ function partnerDirectory(){
 }
 function adminPartners(){return partnerDirectory();}
 function bviewBody(b){
- var L=b.loc,ls=groupedLocks(b.code),us=S.byBranch[b.code]||[],ev=b.eaves||[];
+ var L=b.loc,ls=groupedLocks(b.code),us=S.byBranch[b.code]||[],nl=nlLines(b,true);
  var h='<div class="ro" style="margin-bottom:12px"><div><small>รหัสสาขา</small><b class="mono">'+esc(b.code)+'</b></div><div><small>ชื่อสาขา</small><b>'+esc(b.name)+'</b></div><div><small>ภาค</small><b>'+esc(b.region||'-')+'</b></div></div>'
   +'<div class="ro" style="margin-bottom:12px"><div><small>ตำบล</small><b>'+esc(b.tambon||'-')+'</b></div><div><small>อำเภอ</small><b>'+esc(b.amphoe||'-')+'</b></div><div><small>จังหวัด</small><b>'+esc(b.province||'-')+'</b></div></div>'
   +'<div class="row" style="gap:6px;margin-bottom:6px"><span class="chip '+(b.is7===true?'ok':'')+'">7ชุมชน: '+(b.is7===true?'มี':(b.is7===false?'ไม่มี':'ยังไม่ระบุ'))+'</span>'+(b.is7===true?'<span class="chip '+(b.reg7?'ok':'warn')+'">'+(b.reg7?'ลงทะเบียนแล้ว':'ยังไม่ลงทะเบียน')+'</span>':'')+'</div>'
   +'<h3 class="an-h">Location</h3>'+(L?'<div class="row" style="gap:6px"><span class="chip '+(L.rentable==='yes'?'ok':'warn')+'">ปล่อยเช่าตามสัญญา: '+(L.rentable==='yes'?'ได้':'ไม่ได้')+'</span><span class="chip">เช่าทั้งหมด '+fmtNum(L.total)+' ตร.ม.</span><span class="chip">ค่าเช่า '+fmtNum(L.rent)+' บาท</span><span class="chip">ร้าน 7+Stock '+fmtNum(L.store)+' ตร.ม.</span><span class="chip">ที่จอดรถ '+fmtNum(L.park)+'</span>'+(L.remain!=null?'<span class="chip">พื้นที่เหลือ '+fmtNum(L.remain)+' ตร.ม.</span>':'')+'</div>':'<div class="small muted">ยังไม่กรอกข้อมูล</div>')
   +'<h3 class="an-h">ล็อค ('+fmtNum(lockQuota(b.code))+' ล็อค · '+fmtNum(ls.reduce(function(n,l){return n+Number(l.count||0)*Number(l.area||0);},0))+' ตร.ม.)</h3>'+(ls.length?ls.map(function(l){return '<div class="lkrow"><div><b>'+esc(l.type)+'</b><div class="small muted">'+fmtNum(l.count)+' ล็อค · '+fmtNum(l.area)+' ตร.ม./ล็อค</div></div></div>';}).join(''):'<div class="small muted">ยังไม่กรอกข้อมูล</div>')
-  +'<h3 class="an-h">คู่ค้า ('+us.length+')</h3>'+(us.length?us.map(function(u){var nos=unitNos(u);return '<div class="lkrow"><div style="min-width:0"><b>'+esc(bizLabel(u))+'</b>'+(u.ptType?'<div class="small muted" style="margin-top:2px;overflow-wrap:anywhere">'+esc(ptInfoLine(u))+'</div>':'')+'<div class="row" style="gap:6px;margin-top:4px">'+(u.lockRef?'<span class="chip acc">'+esc(u.lockRef)+' · '+(Number(u.lockUse)||1)+' ล็อค</span>':'<span class="chip">ยังไม่ระบุประเภทล็อค</span>')+(nos.length?'<span class="chip acc mono">เลขล็อค '+esc(nos.join(', '))+'</span>':'')+pill(unitDone(u))+'</div></div></div>';}).join(''):'<div class="small muted">ยังไม่มีคู่ค้า</div>')
+  +'<h3 class="an-h">คู่ค้า ('+us.length+')</h3>'+(us.length?us.map(function(u){var nos=unitNos(u),type=ptTypeName(u.ptType);return '<div class="lkrow"><div style="min-width:0"><b>'+esc(String(u.business||'').trim())+'</b>'+(type?'<div class="small muted" style="margin-top:2px">'+esc(type)+'</div>':'')+'<div class="row" style="gap:6px;margin-top:4px">'+(u.lockRef?'<span class="chip acc">'+esc(u.lockRef)+' · '+(Number(u.lockUse)||1)+' ล็อค</span>':'<span class="chip">ยังไม่ระบุประเภทล็อค</span>')+(nos.length?'<span class="chip acc mono">เลขล็อค '+esc(nos.join(', '))+'</span>':'')+pill(unitDone(u))+'</div></div></div>';}).join(''):'<div class="small muted">ยังไม่มีคู่ค้า</div>')
   +(S.xf.branch.length?'<h3 class="an-h">ข้อมูลเพิ่มเติม</h3>'+xView(S.xf.branch,b.xvals):'')
-  +'<h3 class="an-h">คู่ค้าที่ไม่ระบุล็อค</h3>'+(nlLines(b).length?nlLines(b).map(function(l){return '<div class="lkrow"><div><b>'+esc(l[0])+'</b><div class="small muted">'+esc(l[1])+'</div></div></div>';}).join(''):'<div class="small muted">ยังไม่มีข้อมูล</div>');
+  +'<h3 class="an-h">คู่ค้าที่ไม่ระบุล็อค</h3>'+(nl.length?nl.map(function(l){return '<div class="lkrow"><div><b>'+esc(l[0])+'</b><div class="small muted">'+esc(l[1])+'</div></div></div>';}).join(''):'<div class="small muted">ยังไม่มีข้อมูล</div>');
  return h;
 }
 function xAppend(aoa,rows){var L=S.xf.branch;if(!L.length)return;aoa[0]=aoa[0].concat(L.map(function(f){return f.label;}));rows.forEach(function(b,i){aoa[i+1]=aoa[i+1].concat(L.map(function(f){var v=(b.xvals||{})[f.key];return isEmpty(v)?'':v;}));});}
@@ -2303,7 +2318,7 @@ async function runImportPartner(file){
    if(bad)continue;
    var idk=partnerIdOf({ptType:type,ptInfo:info}),ex=pm[idk]&&S.partners.filter(function(p){return p.id===pm[idk];})[0];
    if(ex){nUpd++;(function(ex,type,info,xv){jobs.push(function(){return S.db.doc('partners/'+ex.id).update({ptType:type,ptInfo:info,xvals:Object.assign({},ex.xvals||{},xv),updatedAt:today()});});})(ex,type,info,xv);}
-   else{nNew++;pm[idk]='__new'+i;(function(type,info,xv){jobs.push(function(){return S.db.collection('partners').add({ptType:type,ptInfo:info,xvals:xv,createdAt:today(),updatedAt:today()});});})(type,info,xv);}
+   else{nNew++;pm[idk]='__new'+i;(function(type,info,xv){jobs.push(function(){return S.db.collection('partners').add({ptType:type,ptInfo:info,xvals:xv,createdActor:currentUnitActor(),createdAt:today(),updatedAt:today()});});})(type,info,xv);}
   }
   if(!rows){msg.textContent='ไม่พบข้อมูลใต้แถวหัวคอลัมน์';return;}
   await runJobs(jobs,msg);
@@ -2496,7 +2511,7 @@ function pagePerms(){
    +'<select class="inp" style="width:auto" aria-label="บทบาทของ '+esc(m.email)+'" data-act="assignRole" data-uid="'+esc(m.uid)+'">'+ROLES.map(function(x){return '<option value="'+x[0]+'"'+(m.role===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select>'
    +'<span class="row" style="gap:6px"><button class="btn sm" data-act="editRegions" data-uid="'+esc(m.uid)+'">ภาค</button><button class="btn sm" data-act="memberPerm" data-uid="'+esc(m.uid)+'">สิทธิ์รายบุคคล</button><button class="btn icon danger" aria-label="ลบสิทธิ์" data-act="delMember" data-uid="'+esc(m.uid)+'">'+ic('trash')+'</button></span></div>';
  }).join(''):'<div class="empty small">ยังไม่มีผู้ใช้ในรายชื่อ ผู้ใช้ที่ไม่อยู่ในรายชื่อจะเข้าดูข้อมูลไม่ได้</div>';
- return '<div class="page-h"><div><h1>กำหนดสิทธิ์การใช้งาน</h1><p>เพิ่มอีเมลผู้ใช้ เลือกหน่วยงาน (MER, SBP, OPT, LSM) บทบาท และกำหนดว่าเห็นข้อมูลของภาคไหนได้บ้าง (หน่วยงานใช้ระบุข้อมูลเท่านั้น ไม่กำหนดสิทธิ์)</p></div></div>'
+ return '<div class="page-h"><div><h1>กำหนดสิทธิ์การใช้งาน</h1><p>เพิ่มอีเมลผู้ใช้ เลือกหน่วยงาน (MER, SBP, OPT, LSM) บทบาท และภาคที่เข้าถึงได้ ผู้ใช้ที่ระบุหน่วยงานจะเห็นรายละเอียดล็อคและทะเบียนคู่ค้าตามหน่วยงานของผู้สร้างรายการ</p></div></div>'
   +'<div class="card" style="margin-bottom:16px"><div class="pad"><h2 style="font-size:17px;margin-bottom:10px">สิทธิ์ตามบทบาท</h2><div class="tw"><table class="ptab"><thead>'+head+'</thead><tbody>'+body+'</tbody></table></div>'
   +'<p class="hint" style="margin-bottom:0">ระบบค้นหาผู้ใช้จากอีเมลในองค์กรของคุณ ผู้ใช้ต้องอยู่ในองค์กรเดียวกันจึงจะพบ เจ้าของหรือ Editor ของหน้านี้ในเมนูแชร์เป็นผู้ดูแลระบบเสมอ และเห็นทุกภาค ผู้ใช้ที่ต้องบันทึกข้อมูลต้องได้รับสิทธิ์ Contributor ขึ้นไปในเมนูแชร์ด้วย</p></div></div>'
   +'<div class="card" style="margin-bottom:16px"><div class="pad"><h2 style="font-size:17px;margin-bottom:10px">เพิ่มผู้ใช้งาน</h2>'
@@ -2531,18 +2546,13 @@ function renderModal(){
  if(m.type==='detail'){
   var u=S.units.filter(function(x){return x.id===m.id;})[0];if(!u){closeModal();return;}
   var b=S.branchMap[u.branchCode]||{code:u.branchCode,name:'',region:''},v=u.values||{};
-  var items=ptItems(u)+(u.lockRef?'<div><small>ประเภทล็อค</small><b>'+esc(u.lockRef)+'</b></div>'+(u.lockArea!=null?'<div><small>ขนาดล็อค</small><b>'+fmtNum(u.lockArea)+' ตร.ม./ล็อค</b></div>':'')+'<div><small>จำนวนล็อคที่ใช้</small><b>'+(Number(u.lockUse)||1)+' ล็อค</b></div><div><small>เลขล็อค</small><b class="mono">'+(unitNos(u).length?esc(unitNos(u).join(', ')):'-')+'</b></div>':'')+S.fields.filter(function(f){return !(u.lockRef&&(f.key==='lockType'||isLockNoField(f)));}).map(function(f){var t=fmtVal(f,v[f.key]);return '<div><small>'+esc(f.label)+'</small><b>'+(t?esc(t):'<span class="muted">-</span>')+'</b></div>'+(f.key==='rentMonths'&&f.builtin?'<div><small>วันที่สิ้นสุดการขาย</small><b>'+(saleEnd(v)?esc(fmtDate(saleEnd(v))):'<span class="muted">-</span>')+'</b></div>':'');}).join('');
+  var items=ptItems(u)+(u.lockRef?'<div><small>ประเภทล็อค</small><b>'+esc(u.lockRef)+'</b></div>'+(u.lockArea!=null?'<div><small>ขนาดล็อค</small><b>'+fmtNum(u.lockArea)+' ตร.ม./ล็อค</b></div>':'')+'<div><small>จำนวนล็อคที่ใช้</small><b>'+(Number(u.lockUse)||1)+' ล็อค</b></div><div><small>เลขล็อค</small><b class="mono">'+(unitNos(u).length?esc(unitNos(u).join(', ')):'-')+'</b></div>':'')+unitDisplayFields().filter(function(f){return !(u.lockRef&&(f.key==='lockType'||isLockNoField(f)));}).map(function(f){var t=fmtVal(f,unitDisplayValue(f,v));return '<div><small>'+esc(f.label)+'</small><b>'+(t?esc(t):'<span class="muted">-</span>')+'</b></div>';}).join('');
   h=dlg('รายละเอียดล็อค',branchStrip(b,u)+'<div class="row" style="margin-bottom:12px">'+pill(unitDone(u))+(u.updatedAt?'<span class="small muted">แก้ไขล่าสุด '+esc(fmtDate(u.updatedAt))+'</span>':'')+'</div><div class="dl">'+items+'</div>',
    (can('biz')?'<button class="btn pri" data-act="edit" data-id="'+esc(u.id)+'">'+ic('edit')+'แก้ไขข้อมูล</button>':'')+'<button class="btn" data-act="close">ปิด</button>',true);
  }else if(m.type==='edit'){
   var u2=S.units.filter(function(x){return x.id===m.id;})[0];if(!u2){closeModal();return;}
   var b2=S.branchMap[u2.branchCode]||{code:u2.branchCode,name:'',region:''};
-  var dv=S.draft.values,last='',fh='';
-  grpOrdered(S.fields).forEach(function(f){
-   if(f.key==='lockType'||isLockNoField(f))return;
-   var g=f.group||'ข้อมูลเพิ่มเติม';if(g!==last){fh+='<div class="grp">'+esc(g)+'</div>';last=g;}
-   fh+=fieldInput(f,dv[f.key]);if(f.key==='rentMonths'&&f.builtin)fh+=saleEndField(dv);
-  });
+  var fh=unitFormFields(S.draft.values);
   var nerr=Object.keys(S.errs).length;
   h=dlg(unitDone(u2)?'แก้ไขข้อมูลล็อค':'กรอกข้อมูลล็อค',branchStrip(b2,u2)+(nerr?'<div class="alert" id="errBox" role="alert">กรุณาแก้ไขข้อมูล '+nerr+' ช่องที่ทำเครื่องหมายสีแดง</div>':'')+'<form id="editForm" class="fgrid" novalidate>'+lockRefField(u2.branchCode,u2.id,S.draft.lockRef||'',S.draft.lockUse||'',true)+partnerBlock()+fh+'</form>',
    '<span id="footErr" class="small" style="color:var(--bad);margin-right:auto">'+(Object.keys(S.errs).length?BAD_MSG:'')+'</span>'+'<button class="btn" data-act="close">ยกเลิก</button><button class="btn pri" data-act="saveEdit"'+(S.busy||hasInvalid()?' disabled':'')+'>'+ic('check')+'บันทึก</button>',true);
@@ -2560,12 +2570,7 @@ function renderModal(){
   h=dlg((m.id?'แก้ไข':'เพิ่ม')+'ข้อมูลคู่ค้า',ptFormBody()+(S.xf.partner.length?'<h3 class="an-h" style="margin-top:14px">ข้อมูลเพิ่มเติม</h3>'+xForm(S.xf.partner):'')+'<div class="small muted" style="margin-top:10px">บันทึกเป็นทะเบียนคู่ค้ากลาง ยังไม่ผูกกับสาขา</div>','<button class="btn" data-act="close">ยกเลิก</button><button class="btn pri" data-act="partnerSave"'+(S.busy?' disabled':'')+'>'+ic('check')+'บันทึก</button>',true);
  }else if(m.type==='addBiz'){
   var bb=S.branchMap[m.code]||{code:m.code,name:'',region:''};
-  var dv2=S.draft.values,last2='',fh2='';
-  grpOrdered(S.fields).forEach(function(f){
-   if(f.key==='lockType'||isLockNoField(f))return;
-   var g=f.group||'ข้อมูลเพิ่มเติม';if(g!==last2){fh2+='<div class="grp">'+esc(g)+'</div>';last2=g;}
-   fh2+=fieldInput(f,dv2[f.key]);if(f.key==='rentMonths'&&f.builtin)fh2+=saleEndField(dv2);
-  });
+  var fh2=unitFormFields(S.draft.values);
   var nerr2=Object.keys(S.errs).length;
   h=dlg('เพิ่มธุรกิจ','<div class="ro" style="margin-bottom:16px"><div><small>'+ic('lock')+'รหัสสาขา</small><b class="mono">'+esc(bb.code)+'</b></div><div><small>'+ic('lock')+'ชื่อสาขา</small><b>'+esc(bb.name)+'</b></div><div><small>'+ic('lock')+'ภาค</small><b>'+esc(bb.region||'-')+'</b></div></div>'
    +(nerr2?'<div class="alert" id="errBox" role="alert" style="margin-bottom:14px">กรุณาแก้ไขข้อมูล '+nerr2+' ช่องที่ทำเครื่องหมายสีแดง</div>':'')
@@ -2700,14 +2705,54 @@ document.addEventListener('input',function(e){
  }
 },true);
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.dt-b');if(!b)return;e.preventDefault();var h=document.getElementById(b.getAttribute('data-dtpick'));if(h){try{h.showPicker();}catch(_){h.focus();}}},true);
-function saleEnd(v){
- v=v||{};var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v.saleStart||'')),n=Number(v.rentMonths);
- if(!m||!(n>0)||Math.floor(n)!==n)return '';
- var y=+m[1],mo=+m[2]-1+n,d=+m[3],dt=new Date(Date.UTC(y+Math.floor(mo/12),((mo%12)+12)%12,1)),last=new Date(Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,0)).getUTCDate();
- dt.setUTCDate(Math.min(d,last));dt.setUTCDate(dt.getUTCDate()-1);
- return dt.getUTCFullYear()+'-'+('0'+(dt.getUTCMonth()+1)).slice(-2)+'-'+('0'+dt.getUTCDate()).slice(-2);
+function contractDate(iso){
+ var value=String(iso||'');
+ return dtParse(fmtDate(value))===value&&value?new Date(value+'T00:00:00Z'):null;
 }
-function saleEndField(v){var e=saleEnd(v);return '<div class="fl" data-wrap="saleEnd"><label>วันที่สิ้นสุดการขาย</label><div class="inp" id="saleEndVal" aria-readonly="true" style="background:var(--surface2);display:flex;align-items:center;min-height:42px;font-weight:600">'+(e?esc(fmtDate(e)):'<span class="muted" style="font-weight:400">แสดงอัตโนมัติ</span>')+'</div><span class="hint">คำนวณจากวันที่เริ่มขาย + ระยะเวลาการเช่า (เดือน) แก้ไขไม่ได้</span></div>';}
+function rentalDuration(values){
+ var start=contractDate(values.contractStart),end=contractDate(values.contractEnd);
+ if(!start||!end||end<start)return '';
+ // The end date is the last day covered by the contract.
+ end.setUTCDate(end.getUTCDate()+1);
+ var months=(end.getUTCFullYear()-start.getUTCFullYear())*12+end.getUTCMonth()-start.getUTCMonth();
+ function monthAnniversary(count){
+  var date=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+count,1));
+  var lastDay=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
+  date.setUTCDate(Math.min(start.getUTCDate(),lastDay));
+  return date;
+ }
+ var anchor=monthAnniversary(months);
+ if(anchor>end)anchor=monthAnniversary(--months);
+ var days=(end-anchor)/86400000;
+ return Math.floor(months/12)+' ปี '+(months%12)+' เดือน '+days+' วัน';
+}
+function unitDisplayFields(){
+ var fields=S.fields.filter(function(f){return f.key!=='rentMonths'||!f.builtin;});
+ function utilityField(f){return f.builtin&&UTILITY_FIELD_ORDER.indexOf(f.key)>=0;}
+ var firstUtility=fields.find(function(f){return utilityField(f)&&f.key!=='amp';})||fields.find(utilityField);
+ if(firstUtility){
+  var utilityStart=fields.slice(0,fields.indexOf(firstUtility)).filter(function(f){return !utilityField(f);}).length;
+  var utilities=UTILITY_FIELD_ORDER.map(function(key){return fields.find(function(f){return f.builtin&&f.key===key;});}).filter(Boolean);
+  fields=fields.filter(function(f){return !utilityField(f);});
+  fields.splice(utilityStart,0,...utilities.map(function(f){return Object.assign({},f,{group:G3});}));
+ }
+ var lastDate=Math.max(fields.findIndex(function(f){return f.key==='contractStart';}),fields.findIndex(function(f){return f.key==='contractEnd';}));
+ if(lastDate>=0)fields.splice(lastDate+1,0,RENT_DURATION_FIELD);
+ return fields;
+}
+function unitDisplayValue(f,values){return f===RENT_DURATION_FIELD?rentalDuration(values):values[f.key];}
+function unitFormFields(values){
+ var last='',html='';
+ grpOrdered(unitDisplayFields()).forEach(function(f){
+  if(f.key==='lockType'||isLockNoField(f))return;
+  var group=f.group||'ข้อมูลเพิ่มเติม';
+  if(group!==last){html+='<div class="grp">'+esc(group)+'</div>';last=group;}
+  html+=f===RENT_DURATION_FIELD
+   ?'<div class="fl"><label for="rentDurationVal">'+esc(f.label)+'</label><output class="inp" id="rentDurationVal" style="background:var(--surface2);display:flex;align-items:center;min-height:42px;font-weight:600">'+esc(rentalDuration(values)||'—')+'</output><span class="hint">คำนวณเมื่อเลือกวันที่สัญญาครบ โดยนับรวมวันสิ้นสุด</span></div>'
+   :fieldInput(f,values[f.key],unitFieldRequired(f,values));
+ });
+ return html;
+}
 function grpOrdered(list){var o=[],m={};list.forEach(function(f){var g=f.group||'ข้อมูลเพิ่มเติม';if(!m[g]){m[g]=[];o.push(g);}m[g].push(f);});return o.reduce(function(a,g){return a.concat(m[g]);},[]);}
 function modalBranchCode(){var m=S.modal;if(!m)return null;if(m.type==='edit'){var u=unitById(m.id);return u?u.branchCode:null;}return m.code||null;}
 function unitAreaCalc(){
@@ -2717,10 +2762,10 @@ function unitAreaCalc(){
  if(!g)return null;var n=Number(d.lockUse)||0;
  return {per:g.area,n:n,total:n>0?Math.round(g.area*n*100)/100:null};
 }
-function fieldInput(f,val){
+function fieldInput(f,val,required=f.required){
  var id='f_'+f.key,err=S.errs[f.key];
  var hintTxt=f.hint||'';
- var lab='<label for="'+id+'">'+esc(f.label)+(f.required?' <span class="req" aria-hidden="true">*</span>':' <span class="opt">ไม่บังคับ</span>')+'</label>';
+ var lab='<label for="'+id+'">'+esc(f.label)+(required?' <span class="req" aria-hidden="true">*</span>':' <span class="opt">ไม่บังคับ</span>')+'</label>';
  var ctl='';
  if(f.key==='area'&&f.builtin&&unitAreaCalc()!==undefined){
   var ac=unitAreaCalc(),av=ac&&ac.total!=null?ac.total:'';S.draft.values=S.draft.values||{};if(av==='')delete S.draft.values.area;else S.draft.values.area=av;
@@ -2733,7 +2778,7 @@ function fieldInput(f,val){
   var dmin='',bc0=(f.key==='saleStart'&&f.builtin)?modalBranchCode():null,ob=bc0&&S.branchMap[bc0]&&S.branchMap[bc0].openDate;if(ob){dmin=' min="'+esc(ob)+'"';hintTxt=hintTxt||('ต้องไม่ก่อนวันเปิดร้าน '+fmtDate(ob));}
   ctl=dateField(id,'data-f="'+esc(f.key)+'"',val,ob||'');
  }else if(f.type==='number'||f.type==='money'){
-  ctl='<input id="'+id+'" class="inp" type="number" inputmode="decimal" step="any" min="0" data-f="'+esc(f.key)+'" value="'+(isEmpty(val)?'':esc(val))+'">';
+  ctl='<input id="'+id+'" class="inp" type="number" inputmode="decimal" step="any" min="0"'+(required?' aria-required="true"':'')+' data-f="'+esc(f.key)+'" value="'+(isEmpty(val)?'':esc(val))+'">';
  }else{
   ctl='<input id="'+id+'" class="inp" type="text" data-f="'+esc(f.key)+'" value="'+esc(val||'')+'">';
  }
@@ -2751,35 +2796,39 @@ function dupUnit(f,x){
  else return null;
  var kf=function(y){return (f.type==='number'||f.type==='money')?String(Number(y)):String(y).trim().toLowerCase();};
  var k=kf(x);
- return S.units.filter(function(u){return u.id!==selfId&&u.branchCode===code&&u.values&&!isEmpty(u.values[f.key])&&kf(u.values[f.key])===k;})[0]||null;
+ return occupiedUnits(code,selfId).find(function(u){return u.values&&!isEmpty(u.values[f.key])&&kf(u.values[f.key])===k;})||null;
 }
 function invalidValues(v){
  var e={};
  S.fields.forEach(function(f){
   var x=v[f.key];
-  if(isEmpty(x))return;
+  if(isEmpty(x)||(f.key==='rentMonths'&&f.builtin))return;
   if((f.type==='number'||f.type==='money')&&!(Number(x)>0))e[f.key]=BAD_MSG;
-  if(!e[f.key]){var du=dupUnit(f,x);if(du)e[f.key]='*ซ้ำกับธุรกิจ "'+du.business+'" ในสาขานี้';}
+  if(!e[f.key]){var du=dupUnit(f,x);if(du)e[f.key]=unitById(du.id)?'*ซ้ำกับธุรกิจ "'+du.business+'" ในสาขานี้':'*ค่านี้ถูกใช้ในสาขานี้แล้ว';}
  });
  var bcs=modalBranchCode(),obd=bcs&&S.branchMap[bcs]&&S.branchMap[bcs].openDate;
  if(obd&&!isEmpty(v.saleStart)&&String(v.saleStart)<obd)e.saleStart='*วันที่เริ่มขายต้องไม่ก่อนวันเปิดร้าน ('+fmtDate(obd)+')';
  var cs=v.contractStart,ce=v.contractEnd;
- if(!isEmpty(cs)&&!isEmpty(ce)&&!(String(cs)<String(ce)))e.contractEnd=BAD_MSG;
+ if(!isEmpty(cs)&&!isEmpty(ce)&&String(ce)<String(cs))e.contractEnd='*วันที่สิ้นสุดสัญญาต้องไม่ก่อนวันที่เริ่มสัญญา';
  if(S.modal&&S.modal.type==='addBiz'&&S.draft){
   var code=S.modal.code,biz=String(S.draft.business||'').trim();
-  if(biz&&S.units.some(function(u){return u.branchCode===code&&String(u.business).trim()===biz;}))e.business='สาขานี้มีธุรกิจนี้อยู่แล้ว';
+  if(biz&&occupiedUnits(code).some(function(u){return String(u.business).trim()===biz;}))e.business='สาขานี้มีธุรกิจนี้อยู่แล้ว';
  }
  return e;
 }
+function unitFieldRequired(f,values){
+ var mode=f.builtin&&FLAT_RATE_MODE[f.key];
+ return f.required||!!mode&&values[mode]==='เหมา';
+}
 function missingValues(v){
  var e={};
- S.fields.forEach(function(f){if(f.key==='lockType'||isLockNoField(f))return;if(f.required&&isEmpty(v[f.key]))e[f.key]=(f.type==='select'?'กรุณาเลือก ':'กรุณากรอก ')+f.label;});
+ S.fields.forEach(function(f){if(f.key==='lockType'||isLockNoField(f))return;if(unitFieldRequired(f,v)&&isEmpty(v[f.key]))e[f.key]=(f.type==='select'?'กรุณาเลือก ':'กรุณากรอก ')+f.label;});
  return e;
 }
 function validateValues(v){return Object.assign({},missingValues(v),invalidValues(v));}
 function validateAddBiz(){
  var e=validateValues(S.draft.values);
- if(!S.draft.partnerId||!S.partners.some(function(p){return p.id===S.draft.partnerId;}))e.business='กรุณาเลือกคู่ค้าจากทะเบียน';
+ if(!S.draft.partnerId||!S.partners.some(function(p){return p.id===S.draft.partnerId;}))e.business='กรุณากรอกเลข 13 หลักของคู่ค้าในทะเบียน';
  if(!String(S.draft.bizName||'').trim())e.bizName='กรุณากรอกชื่อธุรกิจ';
  Object.assign(e,lockRefErrors(S.modal.code,null,S.draft));
  return e;
@@ -2787,10 +2836,18 @@ function validateAddBiz(){
 function hasInvalid(){return !!(S.draft&&S.draft.values&&Object.keys(invalidValues(S.draft.values)).length);}
 function refreshErrs(){
  if(!S.draft||!S.draft.values||!S.modal||(S.modal.type!=='edit'&&S.modal.type!=='addBiz'))return;
- var all=S.modal.type==='addBiz'?validateAddBiz():Object.assign(validateValues(S.draft.values),lockRefErrors((unitById(S.modal.id)||{}).branchCode,S.modal.id,S.draft),S.draft.partnerId?{}:{business:'กรุณาเลือกคู่ค้าจากทะเบียน'},String(S.draft.bizName||'').trim()?{}:{bizName:'กรุณากรอกชื่อธุรกิจ'}),live=invalidValues(S.draft.values),e={};
+ var all=S.modal.type==='addBiz'?validateAddBiz():Object.assign(validateValues(S.draft.values),lockRefErrors((unitById(S.modal.id)||{}).branchCode,S.modal.id,S.draft),S.draft.partnerId?{}:{business:'กรุณากรอกเลข 13 หลักของคู่ค้าในทะเบียน'},String(S.draft.bizName||'').trim()?{}:{bizName:'กรุณากรอกชื่อธุรกิจ'}),live=invalidValues(S.draft.values),e={};
  Object.keys(all).forEach(function(k){if(S.tried||live[k]||(/^ln\d+$/.test(k)&&all[k]!==LN_MISSING))e[k]=all[k];});
  var lnBad=Object.keys(all).filter(function(k){return /^ln\d+$/.test(k)&&all[k]!==LN_MISSING;}).length;
  S.errs=e;
+ S.fields.forEach(function(f){
+  if(!f.builtin||!FLAT_RATE_MODE[f.key])return;
+  var field=$modal.querySelector('.fl[data-wrap="'+f.key+'"]');if(!field)return;
+  var required=unitFieldRequired(f,S.draft.values),marker=field.querySelector('label span');
+  marker.className=required?'req':'opt';marker.textContent=required?'*':'ไม่บังคับ';
+  if(required)marker.setAttribute('aria-hidden','true');else marker.removeAttribute('aria-hidden');
+  field.querySelector('.inp').setAttribute('aria-required',String(required));
+ });
  $modal.querySelectorAll('.fl[data-wrap]').forEach(function(w){
   var m=e[w.getAttribute('data-wrap')];
   w.classList.toggle('err',!!m);
@@ -2803,11 +2860,12 @@ function refreshErrs(){
 }
 function openEdit(id){
  var u=unitById(id);if(!u)return;
- S.draft={values:Object.assign({},u.values||{}),lockRef:u.lockRef||'',lockArea:u.lockArea==null?null:u.lockArea,lockUse:u.lockRef?String(Math.max(1,Number(u.lockUse)||1)):'',lockNos:unitNos(u),partnerId:u.partnerId||'',bizName:u.business||'',lookupId:partnerIdOf(u)};S.errs={};S.tried=false;openModal({type:'edit',id:id});
+ var linked=S.partners.find(function(p){return p.id===u.partnerId;}),number=partnerIdOf(linked||u),matched=u.partnerId?null:partnerByNumber(number);
+ S.draft={values:Object.assign({},u.values||{}),lockRef:u.lockRef||'',lockArea:u.lockArea==null?null:u.lockArea,lockUse:u.lockRef?String(Math.max(1,Number(u.lockUse)||1)):'',lockNos:unitNos(u),partnerId:u.partnerId||(matched&&matched.id)||'',bizName:u.business||'',lookupId:number};S.errs={};S.tried=false;openModal({type:'edit',id:id});
 }
 async function saveEdit(){
  var u=unitById(S.modal.id);if(!u||S.busy)return;
- var errs=Object.assign(validateValues(S.draft.values),lockRefErrors(u.branchCode,u.id,S.draft));if(!S.draft.partnerId)errs.business='กรุณาเลือกคู่ค้าจากทะเบียน';if(!String(S.draft.bizName||'').trim())errs.bizName='กรุณากรอกชื่อธุรกิจ';
+ var errs=Object.assign(validateValues(S.draft.values),lockRefErrors(u.branchCode,u.id,S.draft));if(!S.draft.partnerId)errs.business='กรุณากรอกเลข 13 หลักของคู่ค้าในทะเบียน';if(!String(S.draft.bizName||'').trim())errs.bizName='กรุณากรอกชื่อธุรกิจ';
  if(Object.keys(errs).length){S.errs=errs;S.tried=true;renderModal();var el=$modal.querySelector('.fl.err .inp,.fl.err select');if(el)el.focus();return;}
  S.busy=true;
  var vals={};S.fields.forEach(function(f){var v=S.draft.values[f.key];if(!isEmpty(v))vals[f.key]=v;});vals.lockType=S.draft.lockRef;
@@ -2820,7 +2878,7 @@ async function saveBiz(){
  var qm2=quotaMsg(S.modal.code);if(qm2){toast(qm2);return;}
  var errs=validateAddBiz();
  if(Object.keys(errs).length){S.errs=errs;S.tried=true;renderModal();var el=$modal.querySelector('.fl.err .inp');if(el)el.focus();return;}
- var code=S.modal.code,partner=S.partners.filter(function(p){return p.id===d.partnerId;})[0];if(!partner){toast('กรุณาเลือกคู่ค้าจากทะเบียน');return;}var biz=String(d.bizName||'').trim();
+ var code=S.modal.code,partner=S.partners.filter(function(p){return p.id===d.partnerId;})[0];if(!partner){toast('กรุณากรอกเลข 13 หลักของคู่ค้าในทะเบียน');return;}var biz=String(d.bizName||'').trim();
  var vals={};S.fields.forEach(function(f){var v=d.values[f.key];if(!isEmpty(v))vals[f.key]=v;});vals.lockType=d.lockRef;var lnf2=S.fields.filter(isLockNoField)[0];if(lnf2)vals[lnf2.key]=d.lockNos.slice(0,Number(d.lockUse)).map(function(x){return String(Number(String(x).trim()));}).join(', ');
  S.busy=true;
  var ok=await dbWrite(function(){return S.db.collection('units').add(stampUnit({branchCode:code,business:biz,partnerId:partner.id,ptType:partner.ptType,ptInfo:partner.ptInfo||{},lockRef:d.lockRef,lockArea:(d.lockArea!=null&&d.lockArea!==''?Number(d.lockArea):null),lockUse:Number(d.lockUse),lockNos:d.lockNos.slice(0,Number(d.lockUse)).map(function(x){return String(Number(String(x).trim()));}),status:'done',values:vals,updatedAt:today(),updatedBy:(S.me.id||null)},true));},'เพิ่มธุรกิจแล้ว');
@@ -2982,13 +3040,13 @@ document.addEventListener('click',function(e){
   case 'partnerNew':S.draft={values:{},ptType:'',pf:{}};S.errs={};S.tried=false;openModal({type:'partnerMaster'});break;
   case 'partnerEdit':{var mp=S.partners.filter(function(p){return p.id===id;})[0];if(!mp)break;S.draft={values:Object.assign({},mp.xvals||{}),ptType:mp.ptType,pf:Object.assign({},mp.ptInfo||{})};S.errs={};S.tried=false;openModal({type:'partnerMaster',id:id});break;}
   case 'partnerSave':{var ep=Object.assign(ptValidate(S.draft||{}),xMissing(S.xf.partner,(S.draft||{}).values));if(Object.keys(ep).length){S.tried=true;S.errs=ep;renderModal();break;}var xv={};S.xf.partner.forEach(function(f){var v=(S.draft.values||{})[f.key];if(!isEmpty(v))xv[f.key]=v;});var pi={};ptFields(S.draft.ptType).forEach(function(x){pi[x[0]]=String((S.draft.pf||{})[x[0]]||'').trim();});S.busy=true;renderModal();dbWrite(function(){var payload={ptType:S.draft.ptType,ptInfo:pi,xvals:xv,createdAt:(S.modal.id?(S.partners.filter(function(p){return p.id===S.modal.id;})[0]||{}).createdAt||today():today()),updatedAt:today()};if(!S.modal.id)payload.createdActor=currentUnitActor();return S.modal.id?S.db.doc('partners/'+S.modal.id).update(payload):S.db.collection('partners').add(payload);},'บันทึกทะเบียนคู่ค้าแล้ว').then(function(ok){S.busy=false;if(ok)closeModal();else renderModal();});break;}
-  case 'partnerDelete':{var pd=S.partners.filter(function(p){return p.id===id;})[0];if(!pd)break;var used=S.units.some(function(u){return u.partnerId===id;});openModal({type:'confirm',title:'ลบข้อมูลคู่ค้า',msg:used?'คู่ค้านี้ถูกผูกกับสาขาอยู่ จึงไม่สามารถลบได้':'ยืนยันลบ '+masterPartnerName(pd)+' หรือไม่',yes:'ลบ',run:function(){return used?Promise.resolve(false):dbWrite(function(){return S.db.doc('partners/'+id).delete();},'ลบข้อมูลคู่ค้าแล้ว');}});break;}
+  case 'partnerDelete':{var pd=S.partners.filter(function(p){return p.id===id;})[0];if(!pd)break;var used=S.rawUnits.some(function(u){return u.partnerId===id;});openModal({type:'confirm',title:'ลบข้อมูลคู่ค้า',msg:used?'คู่ค้านี้ถูกผูกกับสาขาอยู่ จึงไม่สามารถลบได้':'ยืนยันลบ '+masterPartnerName(pd)+' หรือไม่',yes:'ลบ',run:function(){return used||!S.partners.some(function(p){return p.id===id;})?Promise.resolve(false):dbWrite(function(){return S.db.doc('partners/'+id).delete();},'ลบข้อมูลคู่ค้าแล้ว');}});break;}
   case 'ptAdd':{var cq=t.getAttribute('data-code'),qm3=quotaMsg(cq);if(qm3){toast(qm3);break;}S.draft={id:null,business:'',ptType:'',pf:{}};S.errs={};S.tried=false;openModal({type:'ptAdd',code:cq});break;}
   case 'ptType':if(S.draft){S.draft.ptType=v;delete S.errs.ptType;renderModal();}break;
   case 'ptRename':{var ur=unitById(id);if(!ur)break;S.draft={id:id,business:ur.business,ptType:ur.ptType||'',pf:Object.assign({},ur.ptInfo||{})};S.errs={};S.tried=false;openModal({type:'ptAdd',code:ur.branchCode});break;}
   case 'ptSave':{var dP=S.draft,cP=S.modal&&S.modal.code;if(!dP||!cP||S.busy)break;var nm=String(dP.business||'').trim(),eP='';if(dP.id){var u0=unitById(dP.id);if(!u0)break;nm=String(u0.business||'').trim();}
    if(!nm)eP='กรุณากรอกธุรกิจ';
-   else if((S.byBranch[cP]||[]).some(function(x){return x.id!==dP.id&&String(x.business).trim().toLowerCase()===nm.toLowerCase();}))eP='มีคู่ค้าชื่อนี้ในสาขานี้แล้ว';
+   else if(occupiedUnits(cP,dP.id).some(function(x){return String(x.business).trim().toLowerCase()===nm.toLowerCase();}))eP='มีคู่ค้าชื่อนี้ในสาขานี้แล้ว';
    else if(!dP.id&&quotaMsg(cP))eP=quotaMsg(cP);
    var eAll=ptValidate(dP);if(eP)eAll.business=eP;
    if(Object.keys(eAll).length){S.errs=eAll;renderModal();var eI=$modal.querySelector('.fl.err .inp,.fl.err .stab');if(eI)eI.focus();break;}
@@ -3118,7 +3176,7 @@ document.addEventListener('click',function(e){
   case 'bpage':S.adm.bpage+=+v;render();break;
   case 'ppage':S.adm.ppage+=+v;render();break;
   case 'export':doExport();break;
-  case 'delUnit':{var u=unitById(id);openModal({type:'confirm',title:'ลบคู่ค้า',msg:'ลบคู่ค้า "'+(u?u.business:'')+'" ของสาขา '+(u?u.branchCode:'')+' ข้อมูลล็อคที่กรอกไว้จะหายไป และจำนวนล็อคที่ใช้อยู่จะถูกคืนให้สาขา',yes:'ลบคู่ค้า',run:function(){return dbWrite(function(){return S.db.doc('units/'+id).delete();},'ลบรายการแล้ว');}});break;}
+  case 'delUnit':{var u=unitById(id);if(!u)break;openModal({type:'confirm',title:'ลบคู่ค้า',msg:'ลบคู่ค้า "'+u.business+'" ของสาขา '+u.branchCode+' ข้อมูลล็อคที่กรอกไว้จะหายไป และจำนวนล็อคที่ใช้อยู่จะถูกคืนให้สาขา',yes:'ลบคู่ค้า',run:function(){return !!unitById(id)&&dbWrite(function(){return S.db.doc('units/'+id).delete();},'ลบรายการแล้ว');}});break;}
   case 'bDel':{var bc=t.getAttribute('data-code'),bb=S.branchMap[bc];if(!bb||!can('manage'))break;
    var dl=S.rawLocks.filter(function(x){return x.branchCode===bc;}),du=S.rawUnits.filter(function(x){return x.branchCode===bc;}),dp=S.rawPlans.filter(function(x){return x.branchCode===bc;});
    openModal({type:'confirm',title:'ลบสาขา '+bc,msg:'ลบสาขา "'+bb.name+'" ('+bc+') พร้อมข้อมูลที่เกี่ยวข้อง: ล็อค '+dl.length+' ประเภท · คู่ค้าที่ผูก '+du.length+' ราย · รูปผัง '+dp.length+' รูป (ทะเบียนคู่ค้ากลางไม่ถูกลบ) ลบแล้วกู้คืนไม่ได้ ควรส่งออกสำรองข้อมูลก่อน',yes:'ลบสาขา',run:async function(){
@@ -3196,8 +3254,7 @@ document.addEventListener('input',function(e){
  if(t.hasAttribute('data-opt')&&S.draft){S.draft.optList=S.draft.optList||[''];S.draft.optList[Number(t.getAttribute('data-opt'))]=t.value;return;}
  if(t.hasAttribute('data-nlp')&&S.draft&&S.modal&&S.modal.type==='eaves'){var nv=t.value.replace(/\D/g,'').slice(0,13);if(t.value!==nv)t.value=nv;nlLookup(t.getAttribute('data-nlp'),nv);return;}
  if(t.hasAttribute('data-partner-lookup')&&S.draft){var lid=t.value.replace(/\D/g,'').slice(0,13);if(t.value!==lid)t.value=lid;partnerLookup(lid);return;}
- if(t.hasAttribute('data-partner-pick')&&S.draft){S.draft.partnerId=t.value;var pk=S.partners.filter(function(p){return p.id===t.value;})[0];S.draft.lookupId=pk?partnerIdOf(pk):'';var li=document.getElementById('partnerIdLookup');if(li)li.value=S.draft.lookupId;partnerSync(pk?'พบคู่ค้า: '+masterPartnerName(pk)+' · '+ptTypeName(pk.ptType):'',pk?'ok':'');return;}
- if(t.hasAttribute('data-biz-name')&&S.draft){S.draft.bizName=t.value;partnerSync();return;}
+ if(t.hasAttribute('data-biz-name')&&S.draft){S.draft.bizName=t.value;refreshErrs();return;}
  if(t.hasAttribute('data-pn')&&S.draft){S.draft.business=t.value;var wp=t.closest('.fl');if(wp&&wp.classList.contains('err')){wp.classList.remove('err');var mp=wp.querySelector('.msg');if(mp)mp.textContent='';}return;}
  if(t.hasAttribute('data-dw')&&S.draft){if(t.getAttribute('data-dw')==='title'){S.draft.title=t.value;S.draft.titleAuto=!t.value.trim();}return;}
  if(t.hasAttribute('data-ln')&&S.draft){if(!S.draft.lockNos)S.draft.lockNos=[];var cl=t.value.replace(/\D/g,'').replace(/^0+/,'');if(cl!==t.value)t.value=cl;S.draft.lockNos[Number(t.getAttribute('data-ln'))]=cl;refreshErrs();return;}
@@ -3222,7 +3279,10 @@ document.addEventListener('input',function(e){
   var key=t.getAttribute('data-f'),f=S.fields.concat(S.xf.branch,S.xf.partner).filter(function(x){return x.key===key;})[0];if(!f||!S.draft)return;
   var val=t.value;if(f.type==='number'||f.type==='money')val=val===''?'':Number(val);
   S.draft.values[key]=val;
-  if(key==='saleStart'||key==='rentMonths'){var sev=document.getElementById('saleEndVal'),se=saleEnd(S.draft.values);if(sev)sev.innerHTML=se?esc(fmtDate(se)):'<span class="muted" style="font-weight:400">แสดงอัตโนมัติ</span>';}
+  if(key==='contractStart'||key==='contractEnd'){
+   var duration=document.getElementById('rentDurationVal');
+   if(duration)duration.textContent=rentalDuration(S.draft.values)||'—';
+  }
   if(S.modal&&(S.modal.type==='bx'||S.modal.type==='partnerMaster'))xRefresh();else refreshErrs();
   return;
  }

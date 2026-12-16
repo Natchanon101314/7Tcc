@@ -38,7 +38,7 @@
    - **Authentication → Providers → Google → Enable** → วาง Client ID / Secret → Save
 5. ใน Supabase **Authentication → URL Configuration**:
    - **Site URL**: `https://<your-site>.pages.dev` (โดเมน Cloudflare Pages ของคุณ)
-   - **Redirect URLs**: เพิ่ม `https://<your-site>.pages.dev/**` และ `http://localhost:*/**`
+   - **Redirect URLs**: เพิ่ม `https://<your-site>.pages.dev/**` และ `http://localhost:8080` (ไม่มี `/` ท้าย) สำหรับการรันด้วย `node scripts/serve-local.mjs` หากใช้พอร์ตอื่น ให้เพิ่ม `http://localhost:<port>` ตามพอร์ตที่ใช้
 
 ---
 
