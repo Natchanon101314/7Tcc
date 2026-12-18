@@ -178,6 +178,26 @@ function initialize(){
    if(p.length!==2||!p[0]||!p[1])throw err('invalid-argument','ตำแหน่งข้อมูลไม่ถูกต้อง: '+path);
    return docRef(p[0],p[1]);
   },
+  updateBranch:async function(code,patch){
+   var id=branchId(code),previous;
+   for(var attempt=0;attempt<3;attempt++){
+    var cur=await sb.from('branches').select('id,data,updated_at').eq('data->>code',code);
+    if(cur.error)throw err(cur.error.code||'db-error',cur.error.message);
+    var row=cur.data.find(function(r){return r.id===id;})||(cur.data.length===1?cur.data[0]:null);
+    if(!row)throw err('branch-unavailable','ไม่พบข้อมูลสาขาที่แก้ไขได้');
+    if(previous&&row.id===previous.id&&row.updated_at===previous.updated_at){
+     throw err('branch-update-denied','บัญชีนี้ไม่มีสิทธิ์แก้ไขสาขานี้');
+    }
+    // Retry against the latest row if another edit changed it after the read.
+    var data=Object.assign({},row.data,patch);
+    var res=await sb.from('branches').update({data:data})
+     .eq('id',row.id).eq('updated_at',row.updated_at).select('data');
+    if(res.error)throw err(res.error.code||'db-error',res.error.message);
+    if(res.data.length)return res.data[0].data;
+    previous=row;
+   }
+   throw err('branch-changed','ข้อมูลสาขามีการแก้ไขพร้อมกัน');
+  },
   saveLocks:async function(changes){
    var rows=await Promise.all(changes.map(async function(change){
     return buildRow('locks',change.id||uuid(),await decorate('locks',change.data));
