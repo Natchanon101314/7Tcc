@@ -178,6 +178,13 @@ function initialize(){
    if(p.length!==2||!p[0]||!p[1])throw err('invalid-argument','ตำแหน่งข้อมูลไม่ถูกต้อง: '+path);
    return docRef(p[0],p[1]);
   },
+  saveLocks:async function(changes){
+   var rows=await Promise.all(changes.map(async function(change){
+    return buildRow('locks',change.id||uuid(),await decorate('locks',change.data));
+   }));
+   var res=await sb.from('locks').upsert(rows,{onConflict:'id'});
+   if(res.error)throw err(res.error.code||'db-error',res.error.message);
+  },
   changeLocks:async function(changes){
    var res=await sb.rpc('change_locks',{changes:Array.isArray(changes)?changes:[]});
    if(res.error)throw err(res.error.code||'db-error',res.error.message);
