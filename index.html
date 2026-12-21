@@ -513,15 +513,15 @@ var DEFAULT_FIELDS=[
 ];
 var TYPE_LABEL={text:'ข้อความ',number:'ตัวเลข',money:'จำนวนเงิน',date:'วันที่',select:'ตัวเลือก (Dropdown)'};
 var PERMS=[
- ['view','ดู Dashboard และข้อมูลทุกเมนูตามภาค'],['shop','แก้ไขข้อมูลร้าน'],['loc','กรอกข้อมูล Location'],['lock','กรอกข้อมูลล็อค'],['partner','เพิ่ม / แก้ไขข้อมูลคู่ค้า'],['biz','เพิ่ม / แก้ไขข้อมูลธุรกิจ'],
+ ['view','ดู Dashboard และข้อมูลทุกเมนูตามภาค'],['exportDashboard','Export Dashboard'],['exportBranches','Export Excel หน้าข้อมูลร้าน'],['shop','แก้ไขข้อมูลร้าน'],['loc','กรอกข้อมูล Location'],['lock','กรอกข้อมูลล็อค'],['partner','เพิ่ม / แก้ไขข้อมูลคู่ค้า'],['biz','เพิ่ม / แก้ไขข้อมูลธุรกิจ'],
  ['manage','จัดการข้อมูล (นำเข้า เพิ่ม ลบ ตั้งค่าฟิลด์)'],['export','ส่งออกข้อมูลเป็น Excel'],['perms','กำหนดสิทธิ์การใช้งาน']
 ];
 var ROLES=[['admin','ผู้ดูแลระบบ'],['editor','ผู้กรอกข้อมูล'],['viewer','ผู้ดูข้อมูล']];
 var ROLE_NAME={admin:'ผู้ดูแลระบบ',editor:'ผู้กรอกข้อมูล',viewer:'ผู้ดูข้อมูล'};
 function defaultRoles(){return {assign:{},defaultRole:'editor',matrix:{
- admin:{view:true,edit:true,manage:true,export:true,perms:true},
- editor:{view:true,edit:true,manage:false,export:false,perms:false},
- viewer:{view:true,edit:false,manage:false,export:false,perms:false}}};}
+ admin:{view:true,edit:true,manage:true,export:true,exportDashboard:true,exportBranches:true,perms:true},
+ editor:{view:true,edit:true,manage:false,export:false,exportDashboard:true,exportBranches:true,perms:false},
+ viewer:{view:true,edit:false,manage:false,export:false,exportDashboard:true,exportBranches:true,perms:false}}};}
 
 /* ---------- state ---------- */
 var accessSubAll=false;
@@ -530,10 +530,11 @@ var S={
  needsLogin:false,authMode:'in',authError:'',
  me:{id:null,name:''},adminLevel:false,
  branches:[],units:[],partners:[],rawPartners:[],rawBranches:[],rawUnits:[],access:[],myGrant:null,myId:'',rawPlans:[],plansBy:{},rawLocks:[],locksBy:{},dash:null,dashRegion:'',dashOC:'',dashAge:'',dtb:'exec',lkDel:null,assets:null,planBusy:false,myRegions:null,allRegions:[],mEmail:'',mRole:'editor',mAll:false,mRegs:{},fields:DEFAULT_FIELDS.slice(),roles:defaultRoles(),
- byBranch:{},branchMap:{},regions:[],role:'viewer',perms:{},
+ byBranch:{},regionUnitsByBranch:{},branchMap:{},regions:[],role:'viewer',perms:{},
  home:true,tab:'dash',xf:{branch:[],partner:[]},dv:'',dx:{fmt:'png',lay:'desk'},bd:{q:'',region:'',sel:null,limit:60},bdx:{regs:{},types:{},rep:{store:true,lock:true}},pt:{q:'',ownedQ:'',region:'',e:'',sel:null,limit:60},q:'',region:'',selCode:null,biz:'',limit:60,
  adm:{sub:'store',q:'',status:'',region:'',page:0,bq:'',breg:'',bst:'',bpage:0,pq:'',preg:'',pst:'',ppage:0},
  st:{f:'',o:'',a:''},stDraftFor:null,stDraftAddr:'',
+ memberEmailQuery:'',
  partnerUnitsLoaded:false,partnerMasterLoaded:false,partnerMigrationStarted:false,modal:null,draft:null,errs:{},profiles:{},psRes:[],busy:false
 };
 var $app=document.getElementById('app'), $modal=document.getElementById('modalRoot'), $toast=document.getElementById('toastRoot');
@@ -550,7 +551,11 @@ function safeId(s){return String(s==null?'':s).trim().replace(/[^A-Za-z0-9_\-.~:
 var EDIT_KEYS=['shop','loc','lock','partner','biz'];
 function granular(m){var x=Object.assign({},m||{});EDIT_KEYS.forEach(function(k){if(!(k in x))x[k]=!!x.edit;});return x;}
 document.addEventListener('change',function(e){var k=e.target.getAttribute('data-member-key');if(k&&S.modal&&S.modal.type==='memberPerm'&&can('perms'))S.draft.overrides[k]=e.target.checked;});
-function can(p){if(p==='edit')return EDIT_KEYS.some(function(k){return !!S.perms[k];});return !!S.perms[p];}
+function can(p){
+ if(p==='edit')return EDIT_KEYS.some(function(k){return !!S.perms[k];});
+ if(p==='exportDashboard'||p==='exportBranches')return !!(S.perms.view&&S.perms[p]);
+ return !!S.perms[p];
+}
 function unitDone(u){return u.status==='done';}
 function today(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function pill(done){return done?'<span class="chip ok">'+ic('check')+'แก้ไขแล้ว</span>':'<span class="chip warn">ยังไม่แก้ไข</span>';}
@@ -581,15 +586,16 @@ function recompute(){
  S.partners=S.rawPartners.filter(function(p){return inDepartment(p,dept);});
  var pb={};S.rawPlans.forEach(function(x){if(okC[x.branchCode])(pb[x.branchCode]=pb[x.branchCode]||[]).push(x);});Object.keys(pb).forEach(function(k){pb[k].sort(function(a,b){return String(a.uploadedAt||'').localeCompare(String(b.uploadedAt||''))||String(a.id).localeCompare(String(b.id));});});S.plansBy=pb;
  var lb={};S.rawLocks.forEach(function(x){if(okC[x.branchCode])(lb[x.branchCode]=lb[x.branchCode]||[]).push(x);});Object.keys(lb).forEach(function(k){lb[k].sort(function(a,b){return String(a.createdAt||'').localeCompare(String(b.createdAt||''))||String(a.id).localeCompare(String(b.id));});});S.locksBy=lb;
- var bm={},bb={},rg={};
+ var bm={},bb={},rb={},rg={};
  S.branches.forEach(function(b){bm[b.code]=b;if(b.region)rg[b.region]=1;});
+ S.rawUnits.forEach(function(u){if(okC[u.branchCode])(rb[u.branchCode]=rb[u.branchCode]||[]).push(u);});
  S.units.forEach(function(u){(bb[u.branchCode]=bb[u.branchCode]||[]).push(u);});
- Object.keys(bb).forEach(function(k){bb[k].sort(function(a,b){return String(a.business).localeCompare(String(b.business),'th');});});
- S.branchMap=bm;S.byBranch=bb;S.regions=Object.keys(rg).sort(function(a,b){return a.localeCompare(b,'th');});
+ [bb,rb].forEach(function(groups){Object.values(groups).forEach(function(units){units.sort(function(a,b){return String(a.business).localeCompare(String(b.business),'th');});});});
+ S.branchMap=bm;S.byBranch=bb;S.regionUnitsByBranch=rb;S.regions=Object.keys(rg).sort(function(a,b){return a.localeCompare(b,'th');});
  if(S.region&&S.regions.indexOf(S.region)<0)S.region='';
  S.role=role||'viewer';
  var r=S.roles;
- S.perms=!role?{}:role==='admin'?granular({view:true,edit:true,manage:true,export:true,perms:true}):Object.assign(granular(r.matrix[role]),G&&G.overrides||{});
+ S.perms=!role?{}:role==='admin'?granular(r.matrix.admin):Object.assign(granular(r.matrix[role]),G&&G.overrides||{});
  if(role==='admin'||role==='editor'||role==='viewer')ensureAccessSub();
  var tabs=visibleTabs(); if(tabs.indexOf(S.tab)<0)S.tab=tabs[0]||'user';
 }
@@ -1284,19 +1290,19 @@ function bdList(){
   return [b.code,b.name,b.tambon,b.amphoe,b.province].some(function(x){return String(x||'').toLowerCase().indexOf(q)>=0;});
  }).sort(bdCodeSort);
 }
-function bdTypes(b){var t={};(S.locksBy[b.code]||[]).forEach(function(l){if(l.type)t[l.type]=1;});(S.byBranch[b.code]||[]).forEach(function(u){if(u.lockRef)t[u.lockRef]=1;});return Object.keys(t);}
+function bdTypes(b){var t={};(S.locksBy[b.code]||[]).forEach(function(l){if(l.type)t[l.type]=1;});(S.regionUnitsByBranch[b.code]||[]).forEach(function(u){if(u.lockRef)t[u.lockRef]=1;});return Object.keys(t);}
 function bdUnitFields(){return unitDisplayFields().filter(function(f){return f.key!=='lockType'&&!isLockNoField(f);});}
 function bdDetail(b){
- return '<div class="card detail"><div class="pad"><div class="row" style="margin-bottom:10px"><button class="btn sm back" data-act="bdBack">'+ic('back')+'กลับ</button><span class="chip">'+ic('lock')+'ดูอย่างเดียว แก้ไขไม่ได้</span></div>'+bviewBody(b)+'</div></div>';
+ return '<div class="card detail"><div class="pad"><div class="row" style="margin-bottom:10px"><button class="btn sm back" data-act="bdBack">'+ic('back')+'กลับ</button><span class="chip">'+ic('lock')+'ดูอย่างเดียว แก้ไขไม่ได้</span></div>'+bviewBody(b,S.regionUnitsByBranch[b.code]||[],S.rawPartners)+'</div></div>';
 }
 function pageDashBranches(){
  var f=S.bd,list=bdList(),shown=list.slice(0,f.limit);
  var regOpts='<option value="">ทุกภาค</option>'+S.regions.map(function(r){return '<option value="'+esc(r)+'"'+(f.region===r?' selected':'')+'>'+esc(r)+'</option>';}).join('');
- var rows=shown.map(function(b){return '<button class="brow" data-act="bdSel" data-code="'+esc(b.code)+'" aria-pressed="'+(f.sel===b.code)+'"><span class="code mono">'+esc(b.code)+'</span><span class="nm">'+esc(b.name)+'</span><span class="rg">'+ic('pin')+esc(b.region||'-')+'</span><span class="st"><span class="chip">'+(S.byBranch[b.code]||[]).length+' ราย</span></span></button>';}).join('');
+ var rows=shown.map(function(b){return '<button class="brow" data-act="bdSel" data-code="'+esc(b.code)+'" aria-pressed="'+(f.sel===b.code)+'"><span class="code mono">'+esc(b.code)+'</span><span class="nm">'+esc(b.name)+'</span><span class="rg">'+ic('pin')+esc(b.region||'-')+'</span><span class="st"><span class="chip">'+(S.regionUnitsByBranch[b.code]||[]).length+' ราย</span></span></button>';}).join('');
  var more=list.length>shown.length?'<button class="btn" data-act="bdMore">แสดงเพิ่ม ('+(list.length-shown.length)+')</button>':'';
  var left='<section class="pane-list"><div class="search">'+ic('search')+'<input id="bdq" class="inp" type="search" data-bind="bdq" placeholder="พิมพ์รหัสสาขา ชื่อสาขา หรือที่อยู่" value="'+esc(f.q)+'" autocomplete="off"></div><select id="bdReg" class="inp" data-bind="bdReg" aria-label="กรองตามภาค">'+regOpts+'</select><div class="small muted">พบ '+list.length+' สาขา</div><div class="blist">'+(rows||'<div class="card empty">ไม่พบสาขาที่ตรงกับคำค้น</div>')+more+'</div></section>';
  var right='<section class="pane-detail">'+(f.sel&&S.branchMap[f.sel]?bdDetail(S.branchMap[f.sel]):'<div class="card empty"><h3>เลือกสาขาจากรายการ</h3><p>เพื่อดูรายละเอียดทั้งหมดของสาขา (ดูอย่างเดียว)</p></div>')+'</section>';
- return '<main><div class="page-h"><div><h1>ข้อมูลร้าน</h1><p>ดูรายละเอียดที่กรอกไว้ทั้งหมดของแต่ละสาขา แก้ไขไม่ได้</p></div><div class="row">'+(can('export')?'<button class="btn pri" data-act="bdxOpen">'+ic('download')+'Export Excel</button>':'')+'</div></div><div class="ugrid'+(f.sel?' has-sel':'')+'">'+left+right+'</div></main>';
+ return '<main><div class="page-h"><div><h1>ข้อมูลร้าน</h1><p>ดูรายละเอียดที่กรอกไว้ทั้งหมดของแต่ละสาขา แก้ไขไม่ได้</p></div><div class="row">'+(can('exportBranches')?'<button class="btn pri" data-act="bdxOpen">'+ic('download')+'Export Excel</button>':'')+'</div></div><div class="ugrid'+(f.sel?' has-sel':'')+'">'+left+right+'</div></main>';
 }
 function bdxMatch(){
  var x=S.bdx,rk=Object.keys(x.regs).filter(function(k){return x.regs[k];}),tk=Object.keys(x.types).filter(function(k){return x.types[k];});
@@ -1320,18 +1326,19 @@ function xlsxMulti(sheets){
  return XLSX.write(wb,{bookType:'xlsx',type:'array'});
 }
 function doExportBranches(){
+ if(!can('exportBranches'))return;
  if(!window.XLSX){toast('โหลดตัวสร้างไฟล์ Excel ไม่สำเร็จ');return;}
  var bs=bdxMatch(),R=S.bdx.rep;
  if(!R.store&&!R.lock){toast('กรุณาเลือกข้อมูลที่จะ Export');return;}
  if(!bs.length){toast('ไม่พบสาขาตามเงื่อนไขที่เลือก');return;}
  var h1=['รหัสสาขา','ชื่อสาขา','ภาค','ตำบล','อำเภอ','จังหวัด','มี 7ชุมชน','ลงทะเบียน 7ชุมชน','ปล่อยเช่าตามสัญญา','พื้นที่เช่าทั้งหมด (ตร.ม.)','ค่าเช่า (บาท)','ร้าน 7+Stock (ตร.ม.)','ที่จอดรถ','พื้นที่เหลือ (ตร.ม.)','จำนวนล็อค','จำนวนธุรกิจ','คู่ค้าที่ไม่ระบุล็อค'];
- var a1=[h1].concat(bs.map(function(b){var L=b.loc;return [b.code,b.name,b.region||'',b.tambon||'',b.amphoe||'',b.province||'',b.is7===true?'มี':(b.is7===false?'ไม่มี':''),b.is7===true?(b.reg7?'ลงทะเบียนแล้ว':'ยังไม่ลงทะเบียน'):'',L?(L.rentable==='yes'?'ได้':'ไม่ได้'):'',L?L.total:'',L?L.rent:'',L?L.store:'',L?L.park:'',L&&L.remain!=null?L.remain:'',lockQuota(b.code),(S.byBranch[b.code]||[]).length,nlLines(b).map(function(l){return l[0]+': '+l[1];}).join(' | ')];}));
+ var a1=[h1].concat(bs.map(function(b){var L=b.loc;return [b.code,b.name,b.region||'',b.tambon||'',b.amphoe||'',b.province||'',b.is7===true?'มี':(b.is7===false?'ไม่มี':''),b.is7===true?(b.reg7?'ลงทะเบียนแล้ว':'ยังไม่ลงทะเบียน'):'',L?(L.rentable==='yes'?'ได้':'ไม่ได้'):'',L?L.total:'',L?L.rent:'',L?L.store:'',L?L.park:'',L&&L.remain!=null?L.remain:'',lockQuota(b.code),(S.regionUnitsByBranch[b.code]||[]).length,nlLines(b,false,S.rawPartners).map(function(l){return l[0]+': '+l[1];}).join(' | ')];}));
  var a2=[['รหัสสาขา','ชื่อสาขา','ประเภทล็อค','จำนวนล็อค','ขนาดล็อค (ตร.ม.)']];
  bs.forEach(function(b){(S.locksBy[b.code]||[]).forEach(function(l){a2.push([b.code,b.name,l.type,l.count,l.area]);});});
  var fs=bdUnitFields(),h3=['รหัสสาขา','ชื่อสาขา','ภาค','ธุรกิจ','คู่ค้า (เจ้าของ)','ประเภทคู่ค้า','เลขบัตรประชาชน/ทะเบียนนิติบุคคล','เบอร์โทรศัพท์','ชื่อผู้ติดต่อ','ประเภทล็อค','จำนวนล็อคที่ใช้','เลขล็อค'].concat(fs.map(function(f){return f.label;}));
  var a3=[h3];
- bs.forEach(function(b){(S.byBranch[b.code]||[]).forEach(function(u){
-  var p=(u.partnerId&&S.partners.filter(function(x){return x.id===u.partnerId;})[0])||u,pi=p.ptInfo||{},pt=p.ptType;
+ bs.forEach(function(b){(S.regionUnitsByBranch[b.code]||[]).forEach(function(u){
+  var p=(u.partnerId&&S.rawPartners.find(function(x){return x.id===u.partnerId;}))||u,pi=p.ptInfo||{},pt=p.ptType;
   a3.push([b.code,b.name,b.region||'',u.business||'',pt?masterPartnerName(p):'',ptTypeName(pt),pt==='company'?(pi.taxId||''):(pi.idNo||''),pi.phone||pi.cPhone||'',pt==='company'?[pi.cFirst,pi.cLast].filter(Boolean).join(' '):'',u.lockRef||'',u.lockRef?(Number(u.lockUse)||1):'',unitNos(u).join(', ')].concat(fs.map(function(f){var v=(u.values||{})[f.key];return isEmpty(v)?'':v;})));
  });});
  xAppend(a1,bs);
@@ -1406,6 +1413,7 @@ async function doExportDashMobile(){
  finally{if(fr&&fr.parentNode)fr.parentNode.removeChild(fr);if(btn)btn.disabled=false;}
 }
 async function doExportDash(){
+ if(!can('exportDashboard'))return;
  if(S.dx.lay==='mob')return doExportDashMobile();
  var msg=document.getElementById('dxMsg'),btn=document.querySelector('[data-act="dxGo"]');
  function say(t){if(msg)msg.textContent=t;}
@@ -1454,7 +1462,7 @@ function pageDash(){
  var D=dashDS(),list=dashList(),regs=[];
  S.rawBranches.forEach(function(b){if(b.region&&regs.indexOf(b.region)<0&&S.branchMap[b.code])regs.push(b.region);});regs.sort();
  var h='<main><div class="row" style="justify-content:space-between;margin:0 0 14px;gap:10px"><div><h2 style="margin:0;font-size:20px">Dashboard</h2><div class="small muted">สรุปข้อมูล 7ชุมชนและคู่ค้า เลือกกราฟและวิธีคำนวณเองได้</div></div><div class="row" style="gap:8px">'
-  +'<button class="btn" data-act="snapOpen">'+ic('chart')+'เทียบย้อนหลัง</button>'+(can('export')?'<button class="btn" data-act="dxOpen">'+ic('download')+'Export Dashboard</button>':'')+'<button class="btn pri" data-act="dashAnalyze">'+ic('chart')+'วิเคราะห์ข้อมูล</button><select id="dashReg" class="inp" data-bind="dashReg" aria-label="กรองภาค" style="width:auto"><option value="">ทุกภาค</option>'+regs.map(function(r){return '<option value="'+esc(r)+'"'+(S.dashRegion===r?' selected':'')+'>'+esc(r)+'</option>';}).join('')+'</select>'
+  +'<button class="btn" data-act="snapOpen">'+ic('chart')+'เทียบย้อนหลัง</button>'+(can('exportDashboard')?'<button class="btn" data-act="dxOpen">'+ic('download')+'Export Dashboard</button>':'')+'<button class="btn pri" data-act="dashAnalyze">'+ic('chart')+'วิเคราะห์ข้อมูล</button><select id="dashReg" class="inp" data-bind="dashReg" aria-label="กรองภาค" style="width:auto"><option value="">ทุกภาค</option>'+regs.map(function(r){return '<option value="'+esc(r)+'"'+(S.dashRegion===r?' selected':'')+'>'+esc(r)+'</option>';}).join('')+'</select>'
   +'</div></div>'
   +'<div class="row dflt" style="gap:8px;margin:-4px 0 12px;flex-wrap:wrap;align-items:center"><span class="small muted">กรองสถานะร้าน:</span><select class="inp" data-bind="dashOC" aria-label="กรอง Open/Close" style="width:auto">'+SHOP_OC.map(function(o){return '<option value="'+o[0]+'"'+(S.dashOC===o[0]?' selected':'')+'>'+(o[0]?o[1]:'All Store')+'</option>';}).join('')+'</select><select class="inp" data-bind="dashAge" aria-label="กรอง New/Existing" style="width:auto">'+SHOP_AGE.map(function(o){return '<option value="'+o[0]+'"'+(S.dashAge===o[0]?' selected':'')+'>'+(o[0]?o[1]:'All Store')+'</option>';}).join('')+'</select>'+(S.dashRegion||S.dashOC||S.dashAge?'<button class="btn sm" data-act="dashClr">'+ic('x')+'ล้างตัวกรอง</button>':'')+'</div>'
   +dseg()+(S.dtb==='exec'?'<div class="small muted" style="margin:-4px 0 12px">เรื่องสำคัญที่ผู้บริหารควรรู้ · เลือกว่าจะแสดงอะไรได้ที่ "จัดการข้อมูล" › ตั้งค่าแดชบอร์ด (กดไอคอนดาว)</div>':'')+dashKpis(D,false,S.dtb);
@@ -1701,10 +1709,10 @@ function nlLookup(k,number){
  var fieldError=document.getElementById('nlpe_'+k);
  if(fieldError){fieldError.textContent=error;fieldError.closest('.fl').classList.toggle('err',!!error);}
 }
-function nlOwner(id){var p=id&&S.partners.filter(function(x){return x.id===id;})[0];return p?masterPartnerName(p):'';}
-function nlLines(b,hidePartnerNames){
+function nlOwner(id,partners){var p=id&&(partners||S.partners).find(function(x){return x.id===id;});return p?masterPartnerName(p):'';}
+function nlLines(b,hidePartnerNames,partners){
  var out=[],ev=b.eaves||[],x=b.extra||{};
- function ownerSuffix(id,prefix,shown){var name=hidePartnerNames?'':nlOwner(id);return name&&name!==shown?prefix+name:'';}
+ function ownerSuffix(id,prefix,shown){var name=hidePartnerNames?'':nlOwner(id,partners);return name&&name!==shown?prefix+name:'';}
  if(ev.length)out.push(['ผู้เช่าใต้ชายคา ('+ev.length+')',ev.map(function(r,i){return (i+1)+'. '+r.business+ownerSuffix(r.partnerId,' - ');}).join(' · ')]);
  if(x.ev)out.push(['EV',(x.ev.hub?'เป็น HUB':'ไม่เป็น HUB')+' · '+fmtNum(x.ev.slots)+' ที่จอด · '+(x.ev.company||'-')+ownerSuffix(x.ev.partnerId,' · คู่ค้า: ',x.ev.company)]);
  if(x.ad)out.push(['ป้ายโฆษณา',(x.ad.name||'-')+ownerSuffix(x.ad.partnerId,' · คู่ค้า: ')]);
@@ -2046,7 +2054,7 @@ function pageAdmin(){
  var a=S.adm;
  var subs='<div class="subtabs"><button class="stab" data-act="sub" data-v="store" aria-current="'+(a.sub==='store')+'">'+ic('pin')+'นำเข้าข้อมูลร้าน</button>'
   +'<button class="stab" data-act="sub" data-v="pt" aria-current="'+(a.sub==='pt')+'">'+ic('users')+'ข้อมูลคู่ค้า</button>'
-  +'<button class="stab" data-act="sub" data-v="data" aria-current="'+(a.sub==='data')+'">'+ic('table')+'ข้อมูลรายละเอียดล็อค</button>'
+  +'<button class="stab" data-act="sub" data-v="data" aria-current="'+(a.sub==='data')+'">'+ic('table')+'ข้อมูลธุรกิจ</button>'
   +(can('manage')?'<button class="stab" data-act="sub" data-v="fields" aria-current="'+(a.sub==='fields')+'">'+ic('sliders')+'จัดเรียงและเพิ่มฟิลด์</button>':'')+(can('manage')?'<button class="stab" data-act="sub" data-v="dash" aria-current="'+(a.sub==='dash')+'">'+ic('chart')+'ตั้งค่าแดชบอร์ด</button>':'')
   +(can('manage')?'<button class="stab" data-act="sub" data-v="demo" aria-current="'+(a.sub==='demo')+'">'+ic('database')+'ทดสอบ / สำรองข้อมูล</button>':'')+'</div>';
  var tot=S.units.length,done=S.units.filter(unitDone).length,pct=tot?Math.round(done*100/tot):0;
@@ -2167,8 +2175,8 @@ function adminData(){
  var pcodes={};rows.forEach(function(r){if((S.plansBy[r.b.code]||[]).length)pcodes[r.b.code]=1;});
  var pcount=Object.keys(pcodes).reduce(function(n,k){return n+S.plansBy[k].length;},0);
  var acts='<div class="row" style="margin-bottom:12px">'
-  +(can('manage')?admMenu('นำเข้า','upload','<button class="btn" data-act="import">'+ic('upload')+'นำเข้ารายละเอียดล็อคจาก Excel</button><button class="btn" data-act="tpl">'+ic('download')+'ดาวน์โหลดแม่แบบ</button>',true):'')
-  +(can('export')?admMenu('ส่งออก','download','<button class="btn" data-act="export">'+ic('download')+'ข้อมูลรายละเอียดล็อค Excel ('+rows.length+')</button><button class="btn" data-act="dlPlansAll">'+ic('image')+'รูปผังสาขา ('+pcount+')</button>',true):'')+'</div>';
+  +(can('manage')?admMenu('นำเข้า','upload','<button class="btn" data-act="import">'+ic('upload')+'นำเข้ารายละเอียดล็อคจาก Excel</button><button class="btn" data-act="importUnlockedBusiness">'+ic('upload')+'นำเข้าธุรกิจไม่ระบุล็อค</button>',true):'')
+  +(can('export')?admMenu('ส่งออก','download','<button class="btn" data-act="export">'+ic('download')+'ข้อมูลรายละเอียดล็อค Excel ('+rows.length+')</button><button class="btn" data-act="exportUnlockedBusiness">'+ic('download')+'ธุรกิจไม่ระบุล็อค Excel</button><button class="btn" data-act="dlPlansAll">'+ic('image')+'รูปผังสาขา ('+pcount+')</button>',true):'')+'</div>';
  var cols=unitDisplayFields();
  var th='<tr><th>รหัสสาขา</th><th>ชื่อสาขา</th><th>ภาค</th><th>เปิดธุรกิจ</th><th>สถานะ</th>'+cols.map(function(f){return '<th>'+esc(f.label)+'</th>';}).join('')+'<th>จัดการ</th></tr>';
  var tb=pg.map(function(r){
@@ -2244,7 +2252,7 @@ function adminStore(){
  var pg=rows.slice(a.bpage*per,a.bpage*per+per);
  var tools='<div class="row" style="margin-bottom:12px"><div class="search grow" style="min-width:200px">'+ic('search')+'<input id="bq" class="inp" type="search" data-bind="bq" placeholder="ค้นหารหัสสาขา ชื่อสาขา หรือที่อยู่" value="'+esc(a.bq)+'"></div>'+stSel('bst','bst',a.bst,BR_ST)+regSel('breg','breg',a.breg)+'</div>';
  var acts='<div class="row" style="margin-bottom:14px">'
-  +(can('manage')?admMenu('นำเข้า','upload','<button class="btn" data-act="importStore">'+ic('upload')+'นำเข้าข้อมูลร้านจาก Excel</button><button class="btn" data-act="importLock">'+ic('upload')+'นำเข้าข้อมูลล็อคจาก Excel</button><button class="btn" data-act="tplStore">'+ic('download')+'ดาวน์โหลดแม่แบบ</button>',true)+'<button class="btn" data-act="addUnit">'+ic('plus')+'เพิ่มสาขา</button>':'')
+  +(can('manage')?admMenu('นำเข้า','upload','<button class="btn" data-act="importStore">'+ic('upload')+'นำเข้าข้อมูลร้านจาก Excel</button><button class="btn" data-act="importLock">'+ic('upload')+'นำเข้าข้อมูลล็อคจาก Excel</button>',true)+'<button class="btn" data-act="addUnit">'+ic('plus')+'เพิ่มสาขา</button>':'')
   +(can('export')?admMenu('ส่งออก','download','<button class="btn" data-act="exportStore">'+ic('download')+'ข้อมูลร้าน Excel ('+rows.length+')</button><button class="btn" data-act="exportLock">'+ic('download')+'ข้อมูลล็อค Excel</button>'):'')+'</div>';
  var th='<tr><th>รหัสสาขา</th><th>ชื่อสาขา</th><th>ภาค</th><th>มี 7ชุมชน</th><th>ลงทะเบียน</th><th>สถานะร้าน</th><th>Location</th><th>ล็อค</th><th>คู่ค้า</th><th>จัดการ</th></tr>';
  var tb=pg.map(function(b){
@@ -2270,8 +2278,8 @@ function partnerDirectory(){
  return '<section class="card pad" style="margin-bottom:16px"><div class="row" style="justify-content:space-between;gap:10px"><div><h3 style="margin:0">ทะเบียนข้อมูลคู่ค้า ('+S.partners.length+')</h3><div class="small muted">เพิ่มข้อมูลคู่ค้าแยกจากสาขา แล้วเลือกไปผูกกับสาขาในหน้ารายละเอียดล็อค</div></div>'+'<div class="row" style="gap:8px">'+(can('manage')?admMenu('นำเข้า','upload','<button class="btn" data-act="importPartner">'+ic('upload')+'นำเข้าทะเบียนคู่ค้าจาก Excel</button><button class="btn" data-act="tplPartner">'+ic('download')+'ดาวน์โหลดแม่แบบ</button>'):'')+(can('export')?'<button class="btn" data-act="exportPartner">'+ic('download')+'ส่งออก Excel</button>':'')+(can('partner')?'<button class="btn pri" data-act="partnerNew">'+ic('plus')+'เพิ่มข้อมูลคู่ค้า</button>':'')+'</div></div><div class="partner-grid" style="margin-top:12px">'+(master.length?master.map(function(p){return '<div class="lkrow"><div style="min-width:0"><b>'+esc(masterPartnerName(p))+'</b><div class="small muted">'+esc(ptTypeName(p.ptType))+'</div></div><div class="row" style="gap:6px">'+(partnerIsNew(p)?'<span class="chip ok">NEW</span>':'')+(can('partner')?'<button class="btn icon" data-act="partnerEdit" data-id="'+esc(p.id)+'" aria-label="แก้ไข">'+ic('edit')+'</button><button class="btn icon danger" data-act="partnerDelete" data-id="'+esc(p.id)+'" aria-label="ลบ">'+ic('trash')+'</button>':'')+'</div></div>';}).join(''):'<div class="small muted">ไม่พบข้อมูลคู่ค้า</div>')+'</div></section>';
 }
 function adminPartners(){return partnerDirectory();}
-function branchTenantGroups(code){
- var groups=new Map(),colors=new Map(),visible=new Set((S.byBranch[code]||[]).map(function(u){return u.id;}));
+function branchTenantGroups(code,units,partners){
+ var groups=new Map(),colors=new Map(),visible=new Set(units.map(function(u){return u.id;}));
  function groupFor(type){
   if(!groups.has(type))groups.set(type,{type:type,sizes:new Map(),locks:[],tenants:[],uncertain:false});
   return groups.get(type);
@@ -2287,7 +2295,7 @@ function branchTenantGroups(code){
   if(area===null&&g.sizes.size===1)area=g.sizes.keys().next().value;
   var tenant=null;
   if(show){
-   var partner=(u.partnerId&&S.partners.find(function(p){return p.id===u.partnerId;}))||u;
+   var partner=(u.partnerId&&partners.find(function(p){return p.id===u.partnerId;}))||u;
    var key=u.partnerId?'partner:'+u.partnerId:'unit:'+u.id;
    if(!colors.has(key))colors.set(key,(145+colors.size*137.508)%360);
    tenant={unit:u,area:area,count:count,nos:nos,owner:masterPartnerName(partner),partnerType:ptTypeName(partner.ptType),hue:colors.get(key)};
@@ -2316,9 +2324,9 @@ function tenantInfoCard(tenant){
   +'<dl>'+row('รูปแบบธุรกิจ',v.bizFormat)+row('พื้นที่ต่อล็อค',tenant.area>0?fmtNum(tenant.area)+' ตร.ม.':'')
   +row('วันที่เริ่มขาย',fmtDate(v.saleStart))+row('ค่าเช่าต่อเดือน',isEmpty(v.rentPerMonth)?'':fmtNum(v.rentPerMonth)+' บาท')+'</dl></article>';
 }
-function branchTenants(b){
- var groups=branchTenantGroups(b.code),other=nlLines(b,true),count=lockQuota(b.code),used=lockUsed(b.code),left=Math.max(0,count-used);
- var partners=new Set((S.byBranch[b.code]||[]).map(function(u){return u.partnerId?'partner:'+u.partnerId:'unit:'+u.id;}));
+function branchTenants(b,units,partners){
+ var groups=branchTenantGroups(b.code,units,partners),other=nlLines(b,true),count=lockQuota(b.code),used=lockUsed(b.code),left=Math.max(0,count-used);
+ var partnerIds=new Set(units.map(function(u){return u.partnerId?'partner:'+u.partnerId:'unit:'+u.id;}));
  var maxArea=groups.reduce(function(max,g){return g.locks.reduce(function(n,l){return Math.max(n,l.area||0);},max);},1);
  function square(l){
   var size=l.area>0?44+80*Math.sqrt(l.area/maxArea):72;
@@ -2350,17 +2358,17 @@ function branchTenants(b){
   +'<div'+(used>0?' class="rented"':'')+'><dt>เช่าแล้ว</dt><dd>'+fmtNum(used)+' ล็อค</dd></div>'
   +'<div'+(left>0?' class="available"':'')+'><dt>ล็อคที่เหลือ</dt><dd>'+fmtNum(left)+' ล็อค</dd></div></dl>'
   +'<dl class="tenant-summary secondary"><div><dt>พื้นที่ทำล็อครวม</dt><dd>'+fmtNum(branchLockArea(b.code))+' ตร.ม.</dd></div>'
-  +'<div><dt>จำนวนคู่ค้า</dt><dd>'+fmtNum(partners.size)+' ราย</dd></div></dl>'
+  +'<div><dt>จำนวนคู่ค้า</dt><dd>'+fmtNum(partnerIds.size)+' ราย</dd></div></dl>'
   +(groups.some(function(g){return g.locks.length;})?'<p class="small muted">1 กล่องแทน 1 ล็อค ขนาดกล่องแปรตามพื้นที่ต่อล็อค'+(groups.some(function(g){return g.locks.some(function(l){return l.tenant;});})?' กดกล่องที่มีชื่อธุรกิจเพื่อดูรายละเอียดผู้เช่า':'')+'</p>':'')+'</div>'
   +(sections||'<div class="small muted">ยังไม่มีข้อมูลล็อคหรือผู้เช่า</div>')+'</section>';
 }
-function bviewBody(b){
+function bviewBody(b,units,partners){
  var L=b.loc;
  var h='<div class="ro" style="margin-bottom:12px"><div><small>รหัสสาขา</small><b class="mono">'+esc(b.code)+'</b></div><div><small>ชื่อสาขา</small><b>'+esc(b.name)+'</b></div><div><small>ภาค</small><b>'+esc(b.region||'-')+'</b></div></div>'
   +'<div class="ro" style="margin-bottom:12px"><div><small>ตำบล</small><b>'+esc(b.tambon||'-')+'</b></div><div><small>อำเภอ</small><b>'+esc(b.amphoe||'-')+'</b></div><div><small>จังหวัด</small><b>'+esc(b.province||'-')+'</b></div></div>'
   +'<div class="row" style="gap:6px;margin-bottom:6px"><span class="chip '+(b.is7===true?'ok':'')+'">7ชุมชน: '+(b.is7===true?'มี':(b.is7===false?'ไม่มี':'ยังไม่ระบุ'))+'</span>'+(b.is7===true?'<span class="chip '+(b.reg7?'ok':'warn')+'">'+(b.reg7?'ลงทะเบียนแล้ว':'ยังไม่ลงทะเบียน')+'</span>':'')+'</div>'
   +'<h3 class="an-h">Location</h3>'+(L?'<div class="row" style="gap:6px"><span class="chip '+(L.rentable==='yes'?'ok':'warn')+'">ปล่อยเช่าตามสัญญา: '+(L.rentable==='yes'?'ได้':'ไม่ได้')+'</span><span class="chip">เช่าทั้งหมด '+fmtNum(L.total)+' ตร.ม.</span><span class="chip">ค่าเช่า '+fmtNum(L.rent)+' บาท</span><span class="chip">ร้าน 7+Stock '+fmtNum(L.store)+' ตร.ม.</span><span class="chip">ที่จอดรถ '+fmtNum(L.park)+'</span>'+(L.remain!=null?'<span class="chip">พื้นที่เหลือ '+fmtNum(L.remain)+' ตร.ม.</span>':'')+'</div>':'<div class="small muted">ยังไม่กรอกข้อมูล</div>')
-  +branchTenants(b)
+  +branchTenants(b,units,partners)
   +(S.xf.branch.length?'<h3 class="an-h">ข้อมูลเพิ่มเติม</h3>'+xView(S.xf.branch,b.xvals):'');
  return h;
 }
@@ -2406,27 +2414,23 @@ function impErr(msg,e){msg.textContent='นำเข้าไม่สำเร�
 async function runJobs(jobs,msg){for(var i=0;i<jobs.length;i+=10){await Promise.all(jobs.slice(i,i+10).map(function(j){return j();}));msg.textContent='กำลังนำเข้า '+Math.min(jobs.length,i+10)+'/'+jobs.length+'…';}}
 
 /* ---- ข้อมูลร้าน ---- */
+var IMP_CODE=['รหัสสาขา','รหัส','code','branchcode'],IMP_NAME=['ชื่อสาขา','สาขา','name','branchname'],IMP_REG=['ภาค','region'],IMP_TAM=['ตำบล','แขวง','ตำบลแขวง','ตำบล/แขวง','tambon','subdistrict'],IMP_AMP=['อำเภอ','เขต','อำเภอเขต','อำเภอ/เขต','district','amphoe'],IMP_PRV=['จังหวัด','province'],IMP_BIZ=['เปิดธุรกิจ','ธุรกิจที่เปิด','ธุรกิจ','business'];
 var SC=[
  ['code','รหัสสาขา',IMP_CODE],['name','ชื่อสาขา',IMP_NAME],['region','ภาค',IMP_REG],['tambon','ตำบล',IMP_TAM],['amphoe','อำเภอ',IMP_AMP],['province','จังหวัด',IMP_PRV],
  ['is7','มี 7ชุมชน',['มี7ชุมชน','7ชุมชน']],['reg7','ลงทะเบียน 7ชุมชน',['ลงทะเบียน7ชุมชน','ลงทะเบียน']],['rentable','ปล่อยเช่าตามสัญญา',['ปล่อยเช่า']],
  ['total','พื้นที่เช่าทั้งหมด (ตร.ม.)',['พื้นที่เช่าทั้งหมด']],['rent','ค่าเช่า (บาท)',['ค่าเช่า']],['store','ร้าน 7+Stock (ตร.ม.)',['พื้นที่ร้าน7+stock','ร้าน7+stock']],['park','พื้นที่จอดรถลูกค้า (ตร.ม.)',['พื้นที่จอดรถ','พื้นที่ระยะร่น+gsสำหรับจอดรถลูกค้า']],
- ['evCo','EV ชื่อบริษัท',['evบริษัท']],['evHub','EV เป็น HUB',['evhub']],['evSlots','EV จำนวนที่จอด',['evที่จอด']],
- ['adName','ป้ายโฆษณา ชื่อ',['ป้ายโฆษณา','ชื่อป้ายโฆษณา']],
- ['water','ค่าน้ำ (บาท)',['ค่าน้ำ']],['power','ค่าไฟ (บาท)',['ค่าไฟ']],
- ['eav','ผู้เช่าใต้ชายคา (คั่นด้วย ;)',['ผู้เช่าใต้ชายคา','ชายคา']],
  ['openD','วันที่เปิดร้าน',['วันเปิดร้าน','เปิดร้าน']],['closeD','วันที่ปิดร้าน (ถ้ามี)',['วันที่ปิดร้าน','วันปิดร้าน','ปิดร้าน']]
 ];
-var SC_FUZ={total:'พื้นที่เช่าทั้งหมด',rent:'ค่าเช่า',store:'stock',park:'จอดรถ',water:'ค่าน้ำ',power:'ค่าไฟ'};
+var SC_FUZ={total:'พื้นที่เช่าทั้งหมด',rent:'ค่าเช่า',store:'stock',park:'จอดรถ'};
 function scGet(m,r,key){var c=SC.filter(function(x){return x[0]===key;})[0],v=gc(m,r,[c[1]].concat(c[2]));
  if(v===''&&SC_FUZ[key]){var f=normH(SC_FUZ[key]);for(var h in m){if(h.indexOf(f)>=0){var t=cellAt(r,m[h]);if(t!=='')return t;}}}
  return v;}
 function numCell(v){var t=String(v).replace(/[๐-๙]/g,function(c){return String(c.charCodeAt(0)-3664);}).replace(/(\d),(?=\d)/g,'$1'),m=/\d+(\.\d+)?/.exec(t);return m?Number(m[0]):NaN;}
 function storeHead(){return SC.map(function(c){return c[1];}).concat(S.xf.branch.map(function(f){return f.label;}));}
 function storeRow(b){
- var L=b.loc||{},X=b.extra||{},ev=X.ev,ad=X.ad,ut=X.ut,E=b.eaves||[],has=!!b.loc;
+ var L=b.loc||{},has=!!b.loc;
  var base=[b.code,b.name,b.region||'',b.tambon||'',b.amphoe||'',b.province||'',b.is7===true?'มี':(b.is7===false?'ไม่มี':''),b.is7===true?(b.reg7?'ลงทะเบียนแล้ว':'ยังไม่ลงทะเบียน'):'',has?(L.rentable==='yes'?'ได้':'ไม่ได้'):'',has?L.total:'',has?L.rent:'',has?L.store:'',has?L.park:'',
-  ev?ev.company:'',ev?(ev.hub?'ใช่':'ไม่ใช่'):'',ev?ev.slots:'',ad?ad.name:'',ut?ut.water:'',ut?ut.power:'',
-  E.map(function(e){return e.business;}).join('; '),fmtDate(b.openDate||''),fmtDate(b.closeDate||'')];
+  fmtDate(b.openDate||''),fmtDate(b.closeDate||'')];
  return base.concat(S.xf.branch.map(function(f){var v=(b.xvals||{})[f.key];return isEmpty(v)?'':(f.type==='date'?fmtDate(v):v);}));
 }
 function parseStoreSheet(wb){
@@ -2454,25 +2458,7 @@ function parseStoreSheet(wb){
    if(rm!==locRemain(L0)&&exceedsLockArea(lockTotal,rm))warn.push(at+lockAreaMessage(lockTotal,rm)+' (ข้ามข้อมูล Location)');
    else if(lk.some(function(k){return nl[k]!=null;}))doc.loc=nl;
   }
-  /* EV / ป้าย / น้ำไฟ / ชายคา */
-  var X=Object.assign({},ex.extra||{});
-  if(g('evCo')||g('evSlots')||g('evHub')){
-   var e0=X.ev||{},hub=ynv(g('evHub')),ne=Object.assign({partnerId:''},e0);
-   if(g('evCo'))ne.company=g('evCo');
-   if(g('evSlots')){var sn=Number(g('evSlots'));if(isFinite(sn))ne.slots=sn;else warn.push(at+'EV จำนวนที่จอดไม่ใช่ตัวเลข (ข้ามช่องนี้)');}
-   if(typeof hub==='boolean')ne.hub=hub;
-   X.ev=ne;
-  }
-  if(g('adName')){var a0=X.ad||{};X.ad={name:g('adName'),partnerId:a0.partnerId||''};}
-  if(g('water')||g('power')){
-   var nu=Object.assign({partnerId:''},X.ut||{});
-   [['water','ค่าน้ำ'],['power','ค่าไฟ']].forEach(function(q){var v=g(q[0]);if(!v)return;var n=numCell(v);if(isFinite(n))nu[q[0]]=n;else warn.push(at+q[1]+'ไม่ใช่ตัวเลข (ข้ามช่องนี้)');});
-   X.ut=nu;
-  }
   [['openD','openDate','วันที่เปิดร้าน'],['closeD','closeDate','วันที่ปิดร้าน']].forEach(function(q){var v=g(q[0]);if(!v)return;var d=parseDateCell(v);if(d)doc[q[1]]=d;else warn.push(at+q[2]+' "'+v+'" รูปแบบวันที่ไม่ถูกต้อง เช่น 31/12/2026 (ข้ามช่องนี้)');});
-  if(Object.keys(X).length)doc.extra=X;
-  var ev1=splitList(g('eav'));
-  if(ev1.length){var oe=ex.eaves||[];doc.eaves=ev1.map(function(b){var o=oe.filter(function(x){return normH(x.business)===normH(b);})[0];return {business:b,partnerId:(o&&o.partnerId)||''};});}
   /* ฟิลด์เพิ่มเติมของสาขา */
   var xv=Object.assign({},ex.xvals||{});
   S.xf.branch.forEach(function(f){var c=coerceField(f,gc(m,r,[f.label]));if(c.skip)return;if(c.err)warn.push(at+c.err);else xv[f.key]=c.v;});
@@ -2480,6 +2466,7 @@ function parseStoreSheet(wb){
   docs[code]=doc;
  }
  var noCols=['total','rent','store','park'].filter(function(k){var c=SC.filter(function(x){return x[0]===k;})[0],f=normH(SC_FUZ[k]);return [c[1]].concat(c[2]).every(function(l){return m[normH(l)]==null;})&&!Object.keys(m).some(function(h){return h.indexOf(f)>=0;});}).map(function(k){return SC.filter(function(x){return x[0]===k;})[0][1];});
+ if(UNLOCKED_BUSINESS_COLUMNS.some(function(c){return c.headers.some(function(h){return m[normH(h)]!=null;});}))warn.push('คอลัมน์ธุรกิจในไฟล์นี้ให้นำเข้าที่เมนู “นำเข้าธุรกิจไม่ระบุล็อค”');
  return {docs:docs,have:have,rows:rows,skipped:skipped,warn:warn,noCols:noCols};
 }
 async function runImportStore(file){
@@ -2490,21 +2477,123 @@ async function runImportStore(file){
   if(res.error){msg.textContent=res.error;return;}
   var codes=Object.keys(res.docs);if(!codes.length){msg.textContent='ไม่พบข้อมูลสาขาใต้แถวหัวคอลัมน์';return;}
   var nNew=codes.filter(function(c){return !res.have[c];}).length;
-  await runJobs(codes.map(function(c){return function(){return S.db.doc('branches/'+bid(c)).set(res.docs[c]);};}),msg);
+  await runJobs(codes.map(function(c){return function(){
+   var doc=res.docs[c],prev=res.have[c];
+   if(!prev)return S.db.doc('branches/'+bid(c)).set(doc);
+   var patch={};
+   ['name','region','tambon','amphoe','province','is7','reg7','loc','openDate','closeDate','xvals'].forEach(function(k){if(doc[k]!==prev[k])patch[k]=doc[k];});
+   if(Object.keys(patch).length)return S.db.updateBranch(c,patch);
+  };}),msg);
   msg.innerHTML='<span class="chip ok">'+ic('check')+'นำเข้าเสร็จ</span> สาขาในไฟล์ '+codes.length+' แห่ง · เพิ่มใหม่ '+nNew+' · อัปเดต '+(codes.length-nNew)+(res.skipped?' · ข้ามแถวที่รหัสสาขาว่าง/ไม่ถูกต้อง '+res.skipped:'')+' · มีตัวเลข Location '+codes.filter(function(c){var l=res.docs[c].loc||{};return ['total','rent','store','park'].some(function(k){return l[k]!=null;});}).length+' สาขา'+(res.noCols.length?'<div class="small" style="margin-top:8px;color:var(--bad,#c0392b)">ไม่พบคอลัมน์ในไฟล์: '+esc(res.noCols.join(', '))+'</div>':'')+warnHtml(res.warn,'ส่วนที่ไม่ได้นำเข้า');
  }catch(e){impErr(msg,e);}
 }
 function helpRows(pairs){return [['คอลัมน์','คำอธิบาย / ค่าที่ใช้ได้']].concat(pairs);}
 function doTemplateStore(){
  if(!window.XLSX)return;
- var ex=['A001','ตัวอย่างสาขา','ภาคกลาง','บางกระสอ','เมือง','นนทบุรี','มี','ลงทะเบียนแล้ว','ได้',120,45000,60,20,'EV Demo Co.','ใช่',4,'ป้ายตัวอย่าง',8000,12000,'ร้านกาแฟ; ร้านข้าวแกง','15/03/2026',''].concat(S.xf.branch.map(function(){return '';}));
- var hp=[['รหัสสาขา','จำเป็น · ถ้ารหัสซ้ำจะอัปเดตสาขาเดิม'],['ชื่อสาขา','จำเป็น'],['มี 7ชุมชน','มี / ไม่มี'],['ลงทะเบียน 7ชุมชน','ลงทะเบียนแล้ว / ยังไม่ลงทะเบียน (ใช้เมื่อมี 7ชุมชน)'],['ปล่อยเช่าตามสัญญา','ได้ / ไม่ได้'],['พื้นที่ / ค่าเช่า','ตัวเลขมากกว่า 0 ใส่ครบทั้ง 4 ช่องจึงจะบันทึกส่วน Location · พื้นที่เหลือคำนวณให้อัตโนมัติ'],['EV','ต้องมีชื่อบริษัท และจำนวนที่จอด (จำนวนเต็ม) · HUB: ใช่ / ไม่ใช่'],['ผู้เช่าใต้ชายคา','หลายราย คั่นด้วย ;'],['วันที่เปิดร้าน','dd/mm/yyyy (ค.ศ. รับ พ.ศ. ได้ด้วย) · วันที่ยังมาไม่ถึง = แผนเปิดร้าน · เปิดปีนี้ = New · เปิดก่อนปีนี้ = Existing'],['วันที่ปิดร้าน','ไม่บังคับ · ใส่เมื่อร้านปิดแล้ว'],['การผูกคู่ค้า','ผูกคู่ค้าของ EV/ป้าย/น้ำ-ไฟ/ชายคา ในระบบหน้าข้อมูลร้าน (ไฟล์นี้ไม่แก้ค่าที่ผูกไว้แล้ว)'],['ช่องว่าง','ไม่แก้ค่าเดิมของสาขานั้น']].concat(S.xf.branch.map(function(f){return [f.label,'ฟิลด์เพิ่มเติม · '+(TYPE_LABEL[f.type]||f.type)+(f.type==='select'?' : '+(f.options||[]).join(' / '):'')];}));
+ var ex=['A001','ตัวอย่างสาขา','ภาคกลาง','บางกระสอ','เมือง','นนทบุรี','มี','ลงทะเบียนแล้ว','ได้',120,45000,60,20,'15/03/2026',''].concat(S.xf.branch.map(function(){return '';}));
+ var hp=[['รหัสสาขา','จำเป็น · ถ้ารหัสซ้ำจะอัปเดตสาขาเดิม'],['ชื่อสาขา','จำเป็น'],['มี 7ชุมชน','มี / ไม่มี'],['ลงทะเบียน 7ชุมชน','ลงทะเบียนแล้ว / ยังไม่ลงทะเบียน (ใช้เมื่อมี 7ชุมชน)'],['ปล่อยเช่าตามสัญญา','ได้ / ไม่ได้'],['พื้นที่ / ค่าเช่า','พื้นที่เหลือคำนวณให้อัตโนมัติ'],['วันที่เปิดร้าน','dd/mm/yyyy (ค.ศ. รับ พ.ศ. ได้ด้วย) · วันที่ยังมาไม่ถึง = แผนเปิดร้าน · เปิดปีนี้ = New · เปิดก่อนปีนี้ = Existing'],['วันที่ปิดร้าน','ไม่บังคับ · ใส่เมื่อร้านปิดแล้ว'],['ช่องว่าง','ไม่แก้ค่าเดิมของสาขานั้น']].concat(S.xf.branch.map(function(f){return [f.label,'ฟิลด์เพิ่มเติม · '+(TYPE_LABEL[f.type]||f.type)+(f.type==='select'?' : '+(f.options||[]).join(' / '):'')];}));
  saveFile('แม่แบบนำเข้าข้อมูลร้าน.xlsx',xlsxMulti([{name:'ข้อมูลร้าน',aoa:[storeHead(),ex]},{name:'คำอธิบาย',aoa:helpRows(hp)}]));
 }
 function doExportStore(){
  if(!window.XLSX){toast('โหลดตัวสร้างไฟล์ Excel ไม่สำเร็จ');return;}
  var rows=admBranches();
  saveFile('ข้อมูลร้าน-'+today()+'.xlsx',xlsxMulti([{name:'ข้อมูลร้าน',aoa:[storeHead()].concat(rows.map(storeRow))}]));
+}
+
+/* ---- ธุรกิจไม่ระบุล็อค ---- */
+var UNLOCKED_BUSINESS_COLUMNS=[
+ {headers:['ผู้เช่าใต้ชายคา (คั่นด้วย ;)','ผู้เช่าใต้ชายคา','ชายคา'],key:'eaves',example:'ร้านกาแฟ; ร้านข้าวแกง',help:'คั่นชื่อด้วย ; ระบบจะเพิ่มชื่อที่ยังไม่มีในสาขา'},
+ {headers:['EV ชื่อบริษัท','evบริษัท'],group:'ev',key:'company',example:'EV Demo Co.'},
+ {headers:['EV เป็น HUB','evhub'],group:'ev',key:'hub',type:'boolean',example:'ใช่',help:'ใช่ / ไม่ใช่'},
+ {headers:['EV จำนวนที่จอด','evที่จอด'],group:'ev',key:'slots',type:'integer',example:4,help:'จำนวนเต็มมากกว่า 0'},
+ {headers:['ป้ายโฆษณา ชื่อ','ป้ายโฆษณา','ชื่อป้ายโฆษณา'],group:'ad',key:'name',example:'ป้ายตัวอย่าง'},
+ {headers:['ค่าน้ำ (บาท)','ค่าน้ำ'],group:'ut',key:'water',type:'number',example:8000,help:'จำนวนเงินตั้งแต่ 0 บาท'},
+ {headers:['ค่าไฟ (บาท)','ค่าไฟ'],group:'ut',key:'power',type:'number',example:12000,help:'จำนวนเงินตั้งแต่ 0 บาท'}
+];
+var UNLOCKED_BUSINESS_SHEET='ธุรกิจไม่ระบุล็อค';
+function unlockedBusinessHead(){return [IMP_CODE[0]].concat(UNLOCKED_BUSINESS_COLUMNS.map(function(c){return c.headers[0];}));}
+function unlockedBusinessRow(b){
+ return [b.code].concat(UNLOCKED_BUSINESS_COLUMNS.map(function(c){
+  if(!c.group)return (b.eaves||[]).map(function(e){return e.business;}).join('; ');
+  var value=((b.extra||{})[c.group]||{})[c.key];
+  return c.type==='boolean'&&typeof value==='boolean'?(value?'ใช่':'ไม่ใช่'):(value==null?'':value);
+ }));
+}
+function parseUnlockedBusinessSheet(wb){
+ var headers=UNLOCKED_BUSINESS_COLUMNS.flatMap(function(c){return c.headers;});
+ var rs=readSheet(wb,[IMP_CODE,headers],'รหัสสาขา และอย่างน้อยหนึ่งคอลัมน์ธุรกิจไม่ระบุล็อค');
+ if(rs.error)return rs;
+ var changes=new Map(),warn=[];
+ for(var i=rs.hi+1;i<rs.aoa.length;i++){
+  var row=rs.aoa[i],code=gc(rs.m,row,IMP_CODE);
+  var cells=UNLOCKED_BUSINESS_COLUMNS.map(function(c){return gc(rs.m,row,c.headers);});
+  if(!cells.some(Boolean))continue;
+  var at='แถว '+(i+1)+(code?' ('+code+')':'')+': ';
+  if(!code||!Object.hasOwn(S.branchMap,code)){warn.push(at+'ไม่พบสาขาที่เข้าถึงได้ กรุณาตรวจสอบรหัสสาขา');continue;}
+  var change=changes.get(code)||{eaves:[],extra:{}};
+  cells.forEach(function(cell,j){
+   if(!cell)return;
+   var col=UNLOCKED_BUSINESS_COLUMNS[j],value=cell;
+   if(!col.group){change.eaves=change.eaves.concat(splitList(cell));return;}
+   if(col.type==='boolean'){
+    value=ynv(cell);
+    if(typeof value!=='boolean'){warn.push(at+col.headers[0]+' ต้องเป็น ใช่ / ไม่ใช่');return;}
+   }
+   if(col.type==='number'||col.type==='integer'){
+    value=parseInputNumber(cell.replace(/[๐-๙]/g,function(c){return c.charCodeAt(0)-3664;}).replace(/,/g,''));
+    if(!Number.isFinite(value)||value<0||(col.type==='integer'&&(!Number.isInteger(value)||value===0))){
+     warn.push(at+col.headers[0]+' ต้องเป็น'+col.help);return;
+    }
+   }
+   (change.extra[col.group]||(change.extra[col.group]={}))[col.key]=value;
+  });
+  if(change.eaves.length||Object.keys(change.extra).length)changes.set(code,change);
+ }
+ return {changes:changes,warn:warn};
+}
+function unlockedBusinessPatch(branch,change){
+ var patch={};
+ if(change.eaves.length){
+  var tenants=(branch.eaves||[]).slice(),seen=new Set(tenants.map(function(t){return normH(t.business);}));
+  change.eaves.forEach(function(name){
+   var key=normH(name);
+   if(!seen.has(key)){seen.add(key);tenants.push({business:name,partnerId:''});}
+  });
+  patch.eaves=tenants;
+ }
+ if(Object.keys(change.extra).length){
+  patch.extra=Object.assign({},branch.extra);
+  Object.keys(change.extra).forEach(function(group){
+   patch.extra[group]=Object.assign({partnerId:''},patch.extra[group],change.extra[group]);
+  });
+ }
+ return patch;
+}
+async function runImportUnlockedBusiness(file){
+ if(!can('manage'))return;
+ var msg=document.getElementById('impMsg');
+ if(!window.XLSX){msg.textContent='โหลดตัวอ่านไฟล์ Excel ไม่สำเร็จ';return;}
+ try{
+  msg.textContent='กำลังอ่านไฟล์…';
+  var res=parseUnlockedBusinessSheet(XLSX.read(await file.arrayBuffer(),{type:'array'}));
+  if(res.error){msg.textContent=res.error;return;}
+  var jobs=Array.from(res.changes,function(entry){
+   return function(){return S.db.updateBranch(entry[0],function(branch){return unlockedBusinessPatch(branch,entry[1]);});};
+  });
+  await runJobs(jobs,msg);
+  msg.innerHTML=(jobs.length?'<span class="chip ok">'+ic('check')+'นำเข้าเสร็จ</span> อัปเดต '+jobs.length+' สาขา':'ไม่พบข้อมูลธุรกิจที่นำเข้าได้')+warnHtml(res.warn,'ส่วนที่ไม่ได้นำเข้า');
+ }catch(e){impErr(msg,e);}
+}
+function doTemplateUnlockedBusiness(){
+ if(!window.XLSX)return;
+ var example=['A001'].concat(UNLOCKED_BUSINESS_COLUMNS.map(function(c){return c.example;}));
+ var help=[[IMP_CODE[0],'ต้องมีรหัสสาขานี้ในระบบก่อน']].concat(UNLOCKED_BUSINESS_COLUMNS.map(function(c){return [c.headers[0],c.help||'ข้อความ'];}),[['ช่องว่าง','ใช้ค่าเดิม การผูกคู่ค้าที่มีอยู่จะถูกเก็บไว้']]);
+ saveFile('แม่แบบนำเข้าธุรกิจไม่ระบุล็อค.xlsx',xlsxMulti([{name:UNLOCKED_BUSINESS_SHEET,aoa:[unlockedBusinessHead(),example]},{name:'คำอธิบาย',aoa:helpRows(help)}]));
+}
+function doExportUnlockedBusiness(){
+ if(!can('export')||!window.XLSX)return;
+ var rows=S.branches.map(unlockedBusinessRow).filter(function(r){return r.slice(1).some(function(v){return v!=='';});});
+ saveFile(UNLOCKED_BUSINESS_SHEET+'-'+today()+'.xlsx',xlsxMulti([{name:UNLOCKED_BUSINESS_SHEET,aoa:[unlockedBusinessHead()].concat(rows)}]));
 }
 
 /* ---- ทะเบียนคู่ค้า ---- */
@@ -2726,13 +2815,14 @@ function pagePerms(){
    return '<td><input type="checkbox" class="chk" aria-label="'+esc(x[1]+' '+p[1])+'" data-act="mx" data-role="'+x[0]+'" data-p="'+p[0]+'"'+(on?' checked':'')+(x[0]==='admin'?' disabled':'')+'></td>';
   }).join('')+'</tr>';
  }).join('');
- var ms=S.access.slice().sort(function(a,b){return String(a.email||'').localeCompare(String(b.email||''));});
+ var emailQuery=S.memberEmailQuery.trim().toLowerCase();
+ var ms=S.access.filter(function(m){return String(m.email||'').toLowerCase().includes(emailQuery);}).sort(function(a,b){return String(a.email||'').localeCompare(String(b.email||''));});
  var people=ms.length?ms.map(function(m){
   return '<div class="person"><div style="min-width:0;overflow-wrap:anywhere"><b>'+esc((S.profiles[m.uid]&&S.profiles[m.uid].name)||m.email)+'</b><div class="small muted">'+esc(m.email||'')+'</div>'+(S.myId&&S.myId===m.uid?' <span class="chip">คุณ</span>':'')+'<div style="margin-top:6px">'+(m.role==='admin'?'<span class="chip ok">ทุกภาค (ผู้ดูแล)</span>':regChips(m))+'</div></div>'
    +'<select class="inp" style="width:auto" aria-label="หน่วยงานของ '+esc(m.email)+'" data-act="assignDept" data-uid="'+esc(m.uid)+'">'+deptOpts(m.dept||'','ไม่ระบุหน่วยงาน')+'</select>'
    +'<select class="inp" style="width:auto" aria-label="บทบาทของ '+esc(m.email)+'" data-act="assignRole" data-uid="'+esc(m.uid)+'">'+ROLES.map(function(x){return '<option value="'+x[0]+'"'+(m.role===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select>'
    +'<span class="row" style="gap:6px"><button class="btn sm" data-act="editRegions" data-uid="'+esc(m.uid)+'">ภาค</button><button class="btn sm" data-act="memberPerm" data-uid="'+esc(m.uid)+'">สิทธิ์รายบุคคล</button><button class="btn icon danger" aria-label="ลบสิทธิ์" data-act="delMember" data-uid="'+esc(m.uid)+'">'+ic('trash')+'</button></span></div>';
- }).join(''):'<div class="empty small">ยังไม่มีผู้ใช้ในรายชื่อ ผู้ใช้ที่ไม่อยู่ในรายชื่อจะเข้าดูข้อมูลไม่ได้</div>';
+ }).join(''):'<div class="empty small">'+(emailQuery?'ไม่พบผู้ใช้งานที่ตรงกับอีเมลที่ค้นหา':'ยังไม่มีผู้ใช้ในรายชื่อ ผู้ใช้ที่ไม่อยู่ในรายชื่อจะเข้าดูข้อมูลไม่ได้')+'</div>';
  return '<div class="page-h"><div><h1>กำหนดสิทธิ์การใช้งาน</h1><p>เพิ่มอีเมลผู้ใช้ เลือกหน่วยงาน (MER, SBP, OPT, LSM) บทบาท และภาคที่เข้าถึงได้ ผู้ใช้ที่ระบุหน่วยงานจะเห็นรายละเอียดล็อคและทะเบียนคู่ค้าตามหน่วยงานของผู้สร้างรายการ</p></div></div>'
   +'<div class="card" style="margin-bottom:16px"><div class="pad"><h2 style="font-size:17px;margin-bottom:10px">สิทธิ์ตามบทบาท</h2><div class="tw"><table class="ptab"><thead>'+head+'</thead><tbody>'+body+'</tbody></table></div>'
   +'<p class="hint" style="margin-bottom:0">ระบบค้นหาผู้ใช้จากอีเมลในองค์กรของคุณ ผู้ใช้ต้องอยู่ในองค์กรเดียวกันจึงจะพบ เจ้าของหรือ Editor ของหน้านี้ในเมนูแชร์เป็นผู้ดูแลระบบเสมอ และเห็นทุกภาค ผู้ใช้ที่ต้องบันทึกข้อมูลต้องได้รับสิทธิ์ Contributor ขึ้นไปในเมนูแชร์ด้วย</p></div></div>'
@@ -2742,7 +2832,8 @@ function pagePerms(){
   +'<div class="fl"><label for="mRole">บทบาท</label><select id="mRole" class="inp" data-bind="mRole">'+ROLES.map(function(x){return '<option value="'+x[0]+'"'+(S.mRole===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></div></div>'
   +'<div class="fl" style="margin-top:12px"><label>ภาคที่มีสิทธิ์</label>'+(S.mRole==='admin'?'<span class="chip ok">ทุกภาค (ผู้ดูแลระบบ)</span>':regPicker(S.mAll,S.mRegs,'mReg'))+'</div>'
   +'<div class="row" style="margin-top:12px"><button class="btn pri" data-act="addMember">'+ic('plus')+'เพิ่ม</button><span id="mErr" class="small" style="color:var(--bad,#c0392b)" role="alert"></span></div></div></div>'
-  +'<div class="card"><div class="pad"><h2 style="font-size:17px;margin:0">ผู้ใช้งาน ('+ms.length+')</h2></div><div>'+people+'</div></div>';
+  +'<div class="card"><div class="pad"><h2 style="font-size:17px;margin:0">ผู้ใช้งาน ('+ms.length+(emailQuery?' จาก '+S.access.length:'')+')</h2>'
+  +'<div class="search" style="margin-top:12px;max-width:360px">'+ic('search')+'<input id="memberEmailQuery" class="inp" type="search" inputmode="email" data-bind="memberEmailQuery" aria-label="ค้นหาผู้ใช้งานด้วยอีเมล" placeholder="ค้นหาด้วยอีเมล" value="'+esc(S.memberEmailQuery)+'" autocomplete="off" spellcheck="false"></div></div><div>'+people+'</div></div>';
 }
 
 /* ---------- modals ---------- */
@@ -2820,7 +2911,7 @@ function renderModal(){
   h=dlg('Export ข้อมูลสาขาเป็น Excel',bdxBody(),'<span id="bdxCount" class="small muted" style="margin-right:auto">ตรงเงื่อนไข '+bdxCount()+' สาขา</span><button class="btn" data-act="close">ยกเลิก</button><button class="btn pri" data-act="bdxGo">'+ic('download')+'Export</button>',true);
  }else if(m.type==='bview'){
   var vb=S.branchMap[m.code];if(!vb){closeModal();return;}
-  h=dlg('ข้อมูลสาขา',bviewBody(vb),(can('edit')?'<button class="btn" data-act="bEdit" data-code="'+esc(vb.code)+'">'+ic('edit')+'ไปแก้ไขที่หน้าข้อมูลล็อค</button>':'')+'<button class="btn pri" data-act="close">ปิด</button>',true);
+  h=dlg('ข้อมูลสาขา',bviewBody(vb,S.byBranch[vb.code]||[],S.partners),(can('edit')?'<button class="btn" data-act="bEdit" data-code="'+esc(vb.code)+'">'+ic('edit')+'ไปแก้ไขที่หน้าข้อมูลล็อค</button>':'')+'<button class="btn pri" data-act="close">ปิด</button>',true);
  }else if(m.type==='importLock'){
   h=dlg('นำเข้าข้อมูลล็อคจาก Excel','<p style="margin-top:0">เลือกไฟล์ .xlsx ที่มีหัวคอลัมน์ <b>รหัสสาขา</b>, <b>ประเภทล็อค</b>, <b>จำนวนล็อค</b>, <b>ขนาดล็อค (ตร.ม.)</b> หนึ่งแถวต่อหนึ่งประเภทล็อค (สาขาเดียวมีได้หลายแถว) ประเภทต้องเป็นหนึ่งใน 5 ประเภท: '+LOCK_TYPES.map(esc).join(' · ')+'<br>ถ้าสาขานั้นมีประเภทนี้อยู่แล้วจะอัปเดตจำนวนและขนาด ประเภทอื่นที่ไม่อยู่ในไฟล์จะไม่ถูกลบ สาขาต้องมีอยู่ในระบบแล้ว</p>'
    +'<div class="row"><input id="impFileL" type="file" accept=".xlsx,.xls,.csv" class="inp"><button class="btn" data-act="tplLock">'+ic('download')+'ดาวน์โหลดแม่แบบ</button></div><div id="impMsg" class="small" style="margin-top:12px" role="status"></div>','<button class="btn" data-act="close">ปิด</button>');
@@ -2838,8 +2929,12 @@ function renderModal(){
   h=dlg('นำเข้าทะเบียนคู่ค้าจาก Excel','<p style="margin-top:0">เลือกไฟล์ .xlsx ที่ดาวน์โหลดจาก <b>แม่แบบ</b> ใส่ประเภทคู่ค้า (บุคคล / นามบริษัท) พร้อมข้อมูลทุกช่อง และฟิลด์เพิ่มเติมของคู่ค้า ถ้าเลขบัตรประชาชน/เลขนิติบุคคลตรงกับที่มีอยู่ จะอัปเดตคู่ค้าเดิม แถวที่ข้อมูลไม่ถูกต้องจะถูกข้ามพร้อมแจ้งเหตุผล</p>'
    +'<div class="row"><input id="impFileP" type="file" accept=".xlsx,.xls,.csv" class="inp"><button class="btn" data-act="tplPartner">'+ic('download')+'ดาวน์โหลดแม่แบบ</button></div><div id="impMsg" class="small" style="margin-top:12px" role="status"></div>','<button class="btn" data-act="close">ปิด</button>');
  }else if(m.type==='importStore'){
-  h=dlg('นำเข้าข้อมูลร้านจาก Excel','<p style="margin-top:0">เลือกไฟล์ .xlsx ที่ดาวน์โหลดจาก <b>แม่แบบ</b> (หรือไฟล์ส่งออก) ครอบคลุมทุกฟิลด์ของข้อมูลร้าน: รหัส/ชื่อ/ภาค/ที่อยู่ · มี 7ชุมชน · ลงทะเบียน · Location (ปล่อยเช่า พื้นที่ ค่าเช่า) · EV · ป้ายโฆษณา · น้ำ-ไฟ · ผู้เช่าใต้ชายคา · ฟิลด์เพิ่มเติม ถ้ารหัสสาขาซ้ำจะอัปเดตสาขาเดิม และ <b>ช่องว่างจะไม่แก้ค่าเดิม</b> (ลำดับแนะนำ: ข้อมูลร้าน → ล็อค → ทะเบียนคู่ค้า → รายละเอียดล็อค)</p>'
+  h=dlg('นำเข้าข้อมูลร้านจาก Excel','<p style="margin-top:0">ใช้แม่แบบหรือไฟล์ส่งออกข้อมูลร้านเพื่อนำเข้ารหัสและชื่อสาขา ภาค ที่อยู่ สถานะ 7 ชุมชน ข้อมูล Location วันที่เปิด–ปิดร้าน และฟิลด์เพิ่มเติม ระบบจะอัปเดตสาขาเดิมเมื่อรหัสตรงกัน และเก็บค่าเดิมไว้ในช่องที่เว้นว่าง</p>'
    +'<div class="row"><input id="impFileS" type="file" accept=".xlsx,.xls,.csv" class="inp"><button class="btn" data-act="tplStore">'+ic('download')+'ดาวน์โหลดแม่แบบ</button></div><div id="impMsg" class="small" style="margin-top:12px" role="status"></div>',
+   '<button class="btn" data-act="close">ปิด</button>');
+ }else if(m.type==='importUnlockedBusiness'){
+  h=dlg('นำเข้าธุรกิจไม่ระบุล็อคจาก Excel','<p style="margin-top:0">กรอกรหัสสาขาที่มีในระบบ แล้วใส่ข้อมูลผู้เช่าใต้ชายคา, EV, ป้ายโฆษณา หรือค่าน้ำค่าไฟ ใช้แม่แบบนี้หรือไฟล์ข้อมูลร้านเดิมที่มีคอลัมน์เหล่านี้ได้ ระบบจะเพิ่มเฉพาะชื่อผู้เช่าที่สาขายังไม่มี และเก็บค่าเดิมไว้ในช่องที่เว้นว่าง</p>'
+   +'<div class="row"><input id="impFileUnlockedBusiness" type="file" accept=".xlsx,.xls,.csv" class="inp"><button class="btn" data-act="tplUnlockedBusiness">'+ic('download')+'ดาวน์โหลดแม่แบบ</button></div><div id="impMsg" class="small" style="margin-top:12px" role="status"></div>',
    '<button class="btn" data-act="close">ปิด</button>');
  }else if(m.type==='import'){
   h=dlg('นำเข้ารายละเอียดล็อคจาก Excel',
@@ -3138,7 +3233,6 @@ function saveRoles(msg){return dbWrite(function(){return S.db.doc('config/roles'
 
 /* import / export */
 function pick(r,names){for(var i=0;i<names.length;i++){for(var k in r){if(String(k).replace(/\s/g,'').toLowerCase()===names[i])return String(r[k]).trim();}}return '';}
-var IMP_CODE=['รหัสสาขา','รหัส','code','branchcode'],IMP_NAME=['ชื่อสาขา','สาขา','name','branchname'],IMP_REG=['ภาค','region'],IMP_TAM=['ตำบล','แขวง','ตำบลแขวง','ตำบล/แขวง','tambon','subdistrict'],IMP_AMP=['อำเภอ','เขต','อำเภอเขต','อำเภอ/เขต','amphoe','district'],IMP_PRV=['จังหวัด','province'],IMP_BIZ=['เปิดธุรกิจ','ธุรกิจที่เปิด','ธุรกิจ','business'];
 function normH(v){return String(v==null?'':v).replace(/\s/g,'').toLowerCase();}
 function cellAt(r,j){return (j>=0&&r[j]!=null)?String(r[j]).trim():'';}
 async function saveFile(name,buf){
@@ -3391,7 +3485,7 @@ document.addEventListener('click',function(e){
   case 'snapSave':snapSave('manual','',false).then(function(){renderModal();});break;
   case 'alertGo':{var ak=t.getAttribute('data-k'),ac=t.getAttribute('data-code');if(!can('view')||!S.branchMap[ac])break;closeModal();S.home=false;S.tab=ak;S.selCode=ac;if(ak==='branch')S.bd.sel=ac;render();window.scrollTo(0,0);break;}
   case 'gsGo':{var gk=t.getAttribute('data-k'),gc=t.getAttribute('data-code');closeModal();S.home=false;if(gk==='b'){S.tab='branch';S.bd.sel=gc;}else{S.tab='user';S.selCode=gc;S.navGroup=true;}render();window.scrollTo(0,0);break;}
-  case 'dxOpen':openModal({type:'dashExport'});break;
+  case 'dxOpen':if(can('exportDashboard'))openModal({type:'dashExport'});break;
   case 'dxFmt':S.dx.fmt=t.getAttribute('data-v');break;
   case 'dxLay':S.dx.lay=t.getAttribute('data-v');break;
   case 'dxGo':doExportDash();break;
@@ -3401,7 +3495,7 @@ document.addEventListener('click',function(e){
   case 'bdSel':S.bd.sel=t.getAttribute('data-code');render();window.scrollTo(0,0);break;
   case 'bdBack':S.bd.sel=null;render();break;
   case 'bdMore':S.bd.limit+=60;render();break;
-  case 'bdxOpen':S.bdx={regs:{},types:{},rep:{store:true,lock:true}};openModal({type:'bdExport'});break;
+  case 'bdxOpen':if(can('exportBranches')){S.bdx={regs:{},types:{},rep:{store:true,lock:true}};openModal({type:'bdExport'});}break;
   case 'bdxReg':S.bdx.regs[t.getAttribute('data-v')]=!!t.checked;bdxRefresh();break;
   case 'bdxType':S.bdx.types[t.getAttribute('data-v')]=!!t.checked;bdxRefresh();break;
   case 'bdxRep':S.bdx.rep[t.getAttribute('data-v')]=!!t.checked;break;
@@ -3414,6 +3508,9 @@ document.addEventListener('click',function(e){
   case 'saveUnit':saveUnit();break;
   case 'import':openModal({type:'import'});break;
   case 'tpl':doTemplate();break;
+  case 'importUnlockedBusiness':if(can('manage'))openModal({type:'importUnlockedBusiness'});break;
+  case 'tplUnlockedBusiness':doTemplateUnlockedBusiness();break;
+  case 'exportUnlockedBusiness':doExportUnlockedBusiness();break;
   case 'openShopDate':case 'openShopClose':{var sbb=S.branchMap[t.getAttribute('data-code')];if(!sbb)break;var so=a==='openShopDate';S.draft={};S.draft[so?'openDate':'closeDate']=(so?sbb.openDate:sbb.closeDate)||(so?'':today());S.errs={};openModal({type:so?'shopDate':'shopClose',code:sbb.code});break;}
   case 'shopSave':case 'shopClear':{var sk=t.getAttribute('data-k'),scode=S.modal&&S.modal.code;if(!scode||S.busy)break;var sv=a==='shopClear'?'':((S.draft||{})[sk]||'');if(a==='shopSave'&&!sv){toast('กรุณาเลือกวันที่');break;}var pt={};pt[sk]=sv;S.busy=true;renderModal();saveStoreFields(scode,pt,a==='shopClear'?'ล้างข้อมูลแล้ว':'บันทึกแล้ว').then(function(ok){S.busy=false;if(ok)closeModal();else renderModal();});break;}
   case 'kpiHow':S.kpiHow=S.kpiHow===id?null:id;scheduleRender();break;
@@ -3541,6 +3638,7 @@ document.addEventListener('input',function(e){
   else if(k==='ptOwnedQ'){S.pt.ownedQ=t.value.replace(/\D/g,'').slice(0,13);t.value=S.pt.ownedQ;}
   else if(k==='ptq'){S.pt.q=t.value;S.pt.limit=60;}
   else if(k==='bdq'){S.bd.q=t.value;S.bd.limit=60;}
+  else if(k==='memberEmailQuery'){S.memberEmailQuery=t.value;}
   else if(k==='mEmail'){S.mEmail=t.value;var er0=document.getElementById('mErr');if(er0)er0.textContent='';return;}
   else return;
   render();return;
@@ -3593,6 +3691,7 @@ document.addEventListener('change',function(e){
  if(t.hasAttribute('data-kl')){var kk=kpiList();kk.forEach(function(k){if(k.id===t.getAttribute('data-kl'))k.label=t.value.trim()||k.def;});kpiSave(kk,'บันทึกชื่อการ์ดแล้ว');return;}
  if(t.id==='impFileP'&&t.files&&t.files[0]){runImportPartner(t.files[0]);return;}
  if(t.id==='impFileS'&&t.files&&t.files[0]){runImportStore(t.files[0]);return;}
+ if(t.id==='impFileUnlockedBusiness'&&t.files&&t.files[0]){runImportUnlockedBusiness(t.files[0]);return;}
  if(t.id==='impFileL'&&t.files&&t.files[0]){runImportLock(t.files[0]);return;}
  if(t.classList&&t.classList.contains('uFile')&&t.files&&t.files.length){var ufl=Array.prototype.slice.call(t.files),uid=t.getAttribute('data-id');t.value='';uploadUnitPics(uid,ufl);return;}
  if(t.id==='planFile'&&t.files&&t.files.length){var pfl=Array.prototype.slice.call(t.files),pcode=t.getAttribute('data-code');t.value='';uploadPlans(pcode,pfl);return;}

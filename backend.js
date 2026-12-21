@@ -189,7 +189,7 @@ function initialize(){
      throw err('branch-update-denied','บัญชีนี้ไม่มีสิทธิ์แก้ไขสาขานี้');
     }
     // Retry against the latest row if another edit changed it after the read.
-    var data=Object.assign({},row.data,patch);
+    var data=Object.assign({},row.data,typeof patch==='function'?patch(row.data):patch);
     var res=await sb.from('branches').update({data:data})
      .eq('id',row.id).eq('updated_at',row.updated_at).select('data');
     if(res.error)throw err(res.error.code||'db-error',res.error.message);
