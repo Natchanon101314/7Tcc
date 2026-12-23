@@ -64,11 +64,16 @@ function initialize(){
   return res.data;
  }
 
- async function decorate(col,data){
+ async function decorate(col,data,regionReads){
   var v=Object.assign({},data||{});
   if(['locks','units','plans'].indexOf(col)>=0&&v.branchCode){
    var code=branchId(v.branchCode);
-   var r=await sb.from('branches').select('data').in('id',[v.branchCode,code]).limit(1).maybeSingle();
+   var pending=regionReads&&regionReads.get(code);
+   if(!pending){
+    pending=Promise.resolve(sb.from('branches').select('data').in('id',[v.branchCode,code]).limit(1).maybeSingle());
+    if(regionReads)regionReads.set(code,pending);
+   }
+   var r=await pending;
    if(r.data&&r.data.data)v.region=r.data.data.region||'';
   }
   return v;
@@ -138,12 +143,25 @@ function initialize(){
   var t=tbl(col);
   return {
    doc:function(id){return docRef(col,id||uuid());},
-   add:async function(d){
-    var id=uuid();
+   add:async function(d,id){
+    id=id||uuid();
     var payload=await decorate(col,d);
     var res=await sb.from(t).insert(buildRow(col,id,payload));
     if(res.error)throw err(res.error.code||'db-error',res.error.message);
     return {id:id};
+   },
+   addMany:async function(entries){
+    var regionReads=new Map();
+    var rows=await Promise.all(entries.map(async function(entry){
+     return buildRow(col,entry.id,await decorate(col,entry.data,regionReads));
+    }));
+    var res=await sb.from(t).insert(rows);
+    if(res.error)throw err(res.error.code||'db-error',res.error.message);
+   },
+   getByIds:async function(ids){
+    var res=await sb.from(t).select('id,data').in('id',ids);
+    if(res.error)throw err(res.error.code||'db-error',res.error.message);
+    return snapColRows(res.data);
    },
    get:async function(){
     var res=await sb.from(t).select('id,data');
