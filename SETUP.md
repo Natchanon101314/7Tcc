@@ -20,10 +20,12 @@
    - Database Password: ตั้งรหัสผ่านที่ปลอดภัยและจดเก็บไว้
    - Region: **`Southeast Asia (Singapore)`** (`ap-southeast-1`)
 3. รอสร้างโปรเจกต์เสร็จ (~2 นาที) แล้วไปที่ **SQL Editor** → **New Query**
-4. คัดลอกเนื้อหาทั้งหมดจากไฟล์ [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql) มาวางแล้วกด **Run**
+4. รันไฟล์ SQL ใน [`supabase/migrations/`](supabase/migrations/) ตามลำดับเลข เริ่มจาก `001_initial_schema.sql`
 5. ไปที่ **Project Settings → API** แล้วคัดลอกค่า 2 ตัวนี้:
    - `Project URL` (เช่น `https://xxxxxxxx.supabase.co`)
    - `anon public` key
+
+สำหรับโปรเจกต์ที่รัน migration ถึง `004` แล้ว ให้รัน [`005_export_audit.sql`](supabase/migrations/005_export_audit.sql) ใน SQL Editor ก่อนเผยแพร่หน้าเว็บรุ่นนี้ เพื่อเปิดการส่งออกและแสดงประวัติในเมนู **จัดการข้อมูล → ประวัติการส่งออก** สำหรับผู้ดูแลระบบ
 
 ---
 

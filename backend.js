@@ -226,6 +226,17 @@ function initialize(){
   changeLocks:async function(changes){
    var res=await sb.rpc('change_locks',{changes:Array.isArray(changes)?changes:[]});
    if(res.error)throw err(res.error.code||'db-error',res.error.message);
+  },
+  recordExport:async function(kind,name){
+   var res=await sb.rpc('record_export',{p_kind:kind,p_file_name:fileName(name)});
+   if(res.error)throw err(res.error.code||'db-error',res.error.message);
+  },
+  listExports:async function(before,limit){
+   var query=sb.from('export_audit').select('id,exported_at,actor_email,actor_name,export_kind,file_name');
+   if(before!=null)query=query.lt('id',before);
+   var res=await query.order('id',{ascending:false}).limit(limit);
+   if(res.error)throw err(res.error.code||'db-error',res.error.message);
+   return res.data;
   }
  };
 
